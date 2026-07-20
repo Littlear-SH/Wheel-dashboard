@@ -26,3 +26,4 @@ dist/
 backend/data/ibkr_snapshot.json
 backend/data/history.jsonl
 backend/data/ibkr_trades.json
+backend/data/ibkr_market.json

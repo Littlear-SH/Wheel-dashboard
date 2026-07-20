@@ -149,6 +149,8 @@ class Portfolio:
     premium_target: float = 1500.0
     # portfolio Greeks, when a market-data source provides them (else None)
     greeks_available: bool = True
+    # per-underlying market data for greeks: {sym: {"spot": .., "iv": ..}}
+    market: dict = field(default_factory=dict)
     # realized-premium summary from the trade blotter (0 / empty when absent)
     has_trades: bool = False
     realized_month: float = 0.0                    # current-calendar-month realized P&L

@@ -62,8 +62,13 @@ realized-premium **ledger**, **本月 / 窗口 已实现权利金** (option-only
 **approximate days-held** per position → annualized / efficiency× (flagged `~`,
 matched by symbol from the most recent opening fill).
 
-Still **待接入**: portfolio **Greeks** (needs a market-data/greeks feed). The
-equity curve accumulates going forward (see below).
+With a **market snapshot** overlaid (`data/ibkr_market.json`, per-underlying spot
++ IV): portfolio **Greeks** (net Δ / Θ / Vega / Γ, beta-weighted Δ) and each
+leg's **delta**, computed via Black-Scholes (IBKR exposes IV/spot but not
+greeks). Greeks cover the Wheel/PMCC + stock book; **SPX index hedges are
+excluded** (their greeks need real index data).
+
+The equity curve accumulates going forward (see below).
 
 ## Quick start (mock data, zero broker setup)
 
@@ -114,6 +119,19 @@ date × symbol, option-only), **本月 / 窗口 已实现权利金** KPIs, and a
 **approximate days-held** per position (matched by symbol from the most recent
 opening fill — flagged `~`, since the blotter carries no strike/expiry). Realized
 figures count option premium only; stock/ETF P&L is excluded.
+
+### Greeks (Black-Scholes)
+
+Overlay `backend/data/ibkr_market.json` (per-underlying spot + implied vol) to
+compute the portfolio **Greeks strip** and each leg's **delta**:
+
+```bash
+python -m app.refresh_market market_raw.json
+```
+
+IBKR's market data gives IV and spot but not delta/gamma/theta/vega, so the
+backend computes them (`app/greeks.py`). The strip covers the Wheel/PMCC + stock
+book; **SPX index hedges are excluded** (their greeks need real index spot/IV).
 
 > **Privacy:** `ibkr_snapshot.json` and `ibkr_trades.json` hold your live
 > brokerage data and are **git-ignored** — never committed. Only
@@ -171,6 +189,7 @@ trade blotter below.
 - **Exact trade attribution** — the blotter matches by symbol only (no
   strike/expiry), so days-held is approximate (`~`). Contract-level matching
   (via IBKR Flex/execDetails with conid) would make held / annualized exact.
-- **Greeks feed** — populate the portfolio Greeks strip from a market-data source.
+- **Index-hedge greeks** — include SPX spreads in the Greeks strip (needs SPX
+  spot/IV; currently excluded).
 - One-click roll / take-profit order tickets via the IBKR order API.
 - The watchlist screen (covered-call & cash-secured-put candidates) from the design.

@@ -21,13 +21,16 @@ from .trades_parse import held_for, parse_trades
 _DATA = Path(__file__).resolve().parent.parent.parent / "data"
 _DEFAULT = _DATA / "ibkr_snapshot.json"
 _TRADES = _DATA / "ibkr_trades.json"
+_MARKET = _DATA / "ibkr_market.json"
 
 
 class SnapshotProvider(PortfolioProvider):
     def __init__(self, path: str | os.PathLike | None = None,
-                 trades_path: str | os.PathLike | None = None) -> None:
+                 trades_path: str | os.PathLike | None = None,
+                 market_path: str | os.PathLike | None = None) -> None:
         self.path = Path(path or os.getenv("WHEELDECK_SNAPSHOT", _DEFAULT))
         self.trades_path = Path(trades_path or os.getenv("WHEELDECK_TRADES", _TRADES))
+        self.market_path = Path(market_path or os.getenv("WHEELDECK_MARKET", _MARKET))
 
     def get_portfolio(self) -> Portfolio:
         if not self.path.exists():
@@ -41,7 +44,30 @@ class SnapshotProvider(PortfolioProvider):
                              captured_at=captured_at)
         if self.trades_path.exists():
             self._attach_trades(pf, captured_at)
+        if self.market_path.exists():
+            self._attach_market(pf)
         return pf
+
+    def _attach_market(self, pf: Portfolio) -> None:
+        """Load per-underlying spot/IV and compute each option leg's delta
+        (Black-Scholes) so the Δ column and the Greeks strip show real values."""
+        from ..greeks import bs_greeks  # local import; greeks needs no extra deps
+
+        raw = json.loads(self.market_path.read_text())
+        pf.market = raw.get("underlyings", {})
+        pf.greeks_available = bool(pf.market)
+        for p in pf.positions:
+            md = pf.market.get(p.ticker)
+            if md and p.dte_left is not None:
+                g = bs_greeks(md["spot"], p.strike, p.dte_left, md["iv"], p.kind == "CALL")
+                if g:
+                    p.delta = abs(g["delta"])  # show magnitude for short legs
+        for l in pf.leaps:
+            md = pf.market.get(l.ticker)
+            if md:
+                g = bs_greeks(md["spot"], l.strike, l.dte, md["iv"], True)
+                if g:
+                    l.delta = g["delta"]
 
     def _attach_trades(self, pf: Portfolio, captured_at: str | None) -> None:
         """Overlay the trade blotter: realized ledger/totals + approximate

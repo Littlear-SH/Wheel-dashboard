@@ -552,9 +552,13 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
          "coverW": f"{cover_pct}%", "coverColor": TEAL},
     ]
 
-    # Greeks strip only when a market-data source supplies them; a positions
-    # snapshot has none, so we show a "待接入" placeholder rather than fake it.
-    if pf.greeks_available:
+    # Greeks strip: real Black-Scholes aggregation when market data (spot/IV) is
+    # attached; the demo's illustrative values for the mock; else a "待接入"
+    # placeholder rather than faking it.
+    if pf.market:
+        from .greeks import portfolio_greeks
+        greeks = portfolio_greeks(pf, pf.market)["tiles"]
+    elif pf.greeks_available:
         greeks = [
             {"label": "净 Delta", "value": "+142", "sub": "看涨敞口 · 短PUT+LEAP", "color": TEXT},
             {"label": "Beta加权Δ (SPY)", "value": "+1.8", "sub": "≈ 1.8 手 SPY", "color": TEXT},
