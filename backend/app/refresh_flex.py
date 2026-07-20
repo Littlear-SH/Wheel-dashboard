@@ -86,6 +86,22 @@ def main() -> None:
     if trades and n_oid == 0:
         print(f"    ⚠ 无订单号,价差无法合并 —— 成交样本属性: "
               f"{ {k: v for k, v in trades[0].items() if k in ('symbol','order_id','trade_id','strike')} }")
+    # do intraday spread legs actually share one order id?
+    intr = [t for t in trades if (t.get("symbol") or "").upper() in settings.intraday_symbols]
+    by_order: dict[str, list] = {}
+    for t in intr:
+        if t.get("order_id"):
+            by_order.setdefault(t["order_id"], []).append(t)
+    multi = {k: v for k, v in by_order.items() if len(v) > 1}
+    spreads = {k: v for k, v in multi.items()
+               if len({(x.get("right"), x.get("strike")) for x in v}) > 1}
+    print(f"  日内: {len(intr)} 笔 · 同订单多腿 {len(multi)} 单 · "
+          f"其中含≥2不同行权(价差) {len(spreads)} 单")
+    _samp = next(iter(spreads.values()), None) or next(iter(multi.values()), None)
+    if _samp:
+        print("    样本单腿: " + " | ".join(
+            f"{x.get('side')} {x.get('right')} {x.get('strike'):g} oid={x.get('order_id')}"
+            for x in _samp[:4]))
     print("─────────────────────────────────────────────")
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
