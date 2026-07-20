@@ -12,6 +12,31 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+
+def _load_dotenv() -> None:
+    """Populate os.environ from backend/.env (KEY=VALUE lines) if present.
+
+    Only sets keys not already in the environment, so real env vars still win.
+    This makes settings apply to the API server too — dev.sh starts uvicorn
+    without sourcing .env, so without this the server would miss values that
+    only refresh.sh (which does load .env) picked up.
+    """
+    env_path = Path(__file__).resolve().parent.parent / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key, val = key.strip(), val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+_load_dotenv()
 
 
 @dataclass(frozen=True)
