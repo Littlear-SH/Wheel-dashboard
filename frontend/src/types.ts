@@ -74,6 +74,11 @@ export interface Position {
   annText: string;
   annColor: string;
   deltaText: string;
+  perDayText: string;
+  perDayLabel: string;
+  perDayColor: string;
+  effText: string;
+  effColor: string;
 }
 
 export interface Alert {

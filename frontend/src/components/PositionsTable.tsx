@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Position } from "../types";
 
-const COLS = "104px 252px 96px 84px 108px 62px";
+const COLS = "104px 232px 96px 78px 104px 96px";
 
 interface Props {
   positions: Position[];
@@ -69,7 +69,7 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
       </div>
 
       <div className="xscroll">
-        <div style={{ minWidth: 706 }}>
+        <div style={{ minWidth: 730 }}>
           <div
             className="mono"
             style={{
@@ -86,9 +86,11 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
             <span>标的 / 合约</span>
             <span>权利金收取进度</span>
             <span style={{ textAlign: "right" }}>已收 / 入场</span>
-            <span style={{ textAlign: "right" }}>时间</span>
+            <span style={{ textAlign: "right" }}>剩余 DTE</span>
             <span style={{ textAlign: "center" }}>信号</span>
-            <span style={{ textAlign: "right" }}>年化 · Δ</span>
+            <span style={{ textAlign: "right" }} title="单位时间收取的权利金:实盘为今日盈亏,已知持有天数时为日均已收 / 效率倍数">
+              效率 · 单位时间
+            </span>
           </div>
 
           {rows.map((p, i) => (
@@ -212,8 +214,8 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
-                <span className="mono" style={{ fontSize: 12, color: "var(--sub)" }}>{p.timeText}</span>
-                <span className="mono" style={{ fontSize: 9.5, color: p.dteColor }}>{p.dteLeftText}</span>
+                <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: p.dteColor }}>{p.dteLeftText}</span>
+                <span className="mono" style={{ fontSize: 9.5, color: "var(--mute)" }}>{p.timeText}</span>
               </div>
 
               <div style={{ display: "flex", justifyContent: "center" }}>
@@ -234,9 +236,15 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
                 </span>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
-                <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: p.annColor }}>{p.annText}</span>
-                <span className="mono" style={{ fontSize: 9.5, color: "var(--gray)" }}>{p.deltaText}</span>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}
+                title={`${p.perDayLabel} · 效率评级 ${p.effText}${p.annText !== "—" ? ` · 年化 ${p.annText}` : ""}`}
+              >
+                <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: p.effColor }}>{p.effText}</span>
+                <span className="mono" style={{ fontSize: 9.5, color: p.perDayColor }}>{p.perDayText}</span>
+                {p.annText !== "—" && (
+                  <span className="mono" style={{ fontSize: 9, color: "var(--gray)" }}>年化 {p.annText}</span>
+                )}
               </div>
             </div>
           ))}

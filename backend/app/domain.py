@@ -37,6 +37,7 @@ class OptionPosition:
     strategy: Strategy = "Wheel"
     covered: bool = True            # short CALL backed by shares / a LEAP
     unrealized_pnl: float = 0.0
+    daily_pnl: float = 0.0          # today's P&L on this leg (≈ today's decay)
 
 
 @dataclass

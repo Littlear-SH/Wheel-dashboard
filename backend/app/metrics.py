@@ -26,13 +26,20 @@ TEXT = "#e6edf3"
 SUB = "#c4cdd6"
 
 # ---- take-profit policy -----------------------------------------------------
-# Fixed 50% take-profit — the classic Wheel rule. We deliberately do NOT offer
-# higher targets: holding for the last dollars of premium trades a lot of extra
-# time/gamma risk for little gain. The early-take-profit rule below is what
-# handles the opposite case — a lot of premium captured very fast.
-TP_TARGET = 0.50            # close a short option once 50% of the credit is captured
-EARLY_FLOOR = 0.40          # ...or earlier, from 40% up, if it came in fast
-EARLY_VELOCITY = 2.0        # "fast" = captured profit ≥ 2× as quickly as time elapsed
+# Two primary exits (classic Wheel):
+#   1. 50% profit target — close once half the credit is captured.
+#   2. 21-DTE management — at 21 days to expiration, close/roll regardless of
+#      P&L (gamma risk rises into expiry).
+# Plus an EARLY exit when premium came in fast: if you've banked a lot per unit
+# of time, lock it in before the target. "Per unit time" needs a holding period;
+# when that's unknown (a live positions snapshot has no open date) we use a
+# capture-vs-time-remaining proxy — a lot captured with lots of DTE still left
+# means it came in fast.
+TP_TARGET = 0.50            # 50% profit target
+EARLY_FLOOR = 0.40          # early exit considered from 40% up
+EARLY_VELOCITY = 2.0        # "fast" = captured ≥ 2× as quickly as time elapsed
+MANAGE_DTE = 21             # 21-DTE management rule
+EARLY_DTE_REMAIN = 25       # proxy: ≥40% captured while still ≥25 DTE left ⇒ fast
 
 
 def _fmt_usd(n: float) -> str:
@@ -54,24 +61,21 @@ def _mmdd(iso: str) -> str:
         return iso
 
 
-def _signal(cap: float, held: Optional[int], total_dte: Optional[int]) -> dict[str, Any]:
-    """Take-profit signal for a short option, against a fixed 50% target.
+def _signal(cap: float, held: Optional[int], total_dte: Optional[int],
+            dte_left: Optional[int]) -> dict[str, Any]:
+    """Take-profit signal for a short option.
 
     Priority (first match wins):
-      1. underwater            -> monitor
-      2. captured fast         -> take profit EARLY (the ">=40% & came in fast"
-                                  case, e.g. 40% in 2 days with 30 DTE left).
-                                  This is checked before the plain 50% target so
-                                  an efficient winner is flagged as ★, not merely
-                                  "on target". Requires a known holding period.
-      3. reached 50%           -> take profit (★ if it was also quick, <=7 days)
-      4. held >= 21 days       -> close (time decay has slowed regardless)
-      5. approaching (>=40%)    -> watch
-      6. otherwise             -> hold
-
-    When the holding period is unknown (a live snapshot has no open date), the
-    velocity and 21-day rules are skipped and the signal is driven purely by the
-    exact captured-% — steps 1, 3(target), 5, 6.
+      1. underwater                 -> monitor
+      2. captured fast (efficiency) -> take profit EARLY, before the 50% target.
+         - known holding period: velocity = captured% ÷ time-elapsed ≥ 2×
+           (e.g. 40% in 2 days with 30 DTE left).
+         - unknown holding period (live snapshot): proxy — ≥40% captured while
+           still ≥25 DTE from expiry ⇒ it came in fast, bank it.
+      3. reached 50%                -> take profit (★ if it was also quick)
+      4. ≤21 DTE                    -> manage / roll (gamma risk into expiry)
+      5. approaching (≥40%)          -> watch
+      6. otherwise                  -> hold
     """
     tp_pct = round(TP_TARGET * 100)
     known = held is not None and total_dte
@@ -79,16 +83,21 @@ def _signal(cap: float, held: Optional[int], total_dte: Optional[int]) -> dict[s
     # efficiency: profit captured relative to time spent. >1 means you're
     # collecting premium faster than the clock is running.
     vel = cap / time_frac if cap > 0 and time_frac > 0 else 0.0
-    fast = known and cap >= EARLY_FLOOR and vel >= EARLY_VELOCITY
+    fast_known = known and cap >= EARLY_FLOOR and vel >= EARLY_VELOCITY
+    fast_proxy = (not known and cap >= EARLY_FLOOR
+                  and dte_left is not None and dte_left >= EARLY_DTE_REMAIN)
+    fast = fast_known or fast_proxy
 
     if cap < 0:
         return dict(sigLabel="监控 ▼", sigBg="#2a1416", sigTxt=RED, sigBd="#4a1d20",
                     tp=False, accent=RED, reason="期权浮亏 · 标的逼近行权价")
     # 2. fast winner — take profit early even before the 50% target
     if fast and cap < TP_TARGET:
+        reason = (f"{held} 天已收 {cap * 100:.0f}% · 效率 {vel:.1f}× · 时间价值大头已到手,建议提前止盈"
+                  if fast_known else
+                  f"已收 {cap * 100:.0f}% 且仍剩 {dte_left} DTE · 权利金收得快,建议提前止盈")
         return dict(sigLabel="提前止盈 ★", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c5a30",
-                    tp=True, accent=GREEN,
-                    reason=f"{held} 天已收 {cap * 100:.0f}% · 效率 {vel:.1f}× · 时间价值大头已到手,建议提前止盈")
+                    tp=True, accent=GREEN, reason=reason)
     # 3. reached the 50% target
     if cap >= TP_TARGET:
         if fast or (held is not None and held <= 7):
@@ -98,10 +107,10 @@ def _signal(cap: float, held: Optional[int], total_dte: Optional[int]) -> dict[s
                                 else f"已达 {tp_pct}% · 效率极高"))
         return dict(sigLabel="达标 · 可止盈", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c3a26",
                     tp=True, accent=GREEN, reason=f"已达 {tp_pct}% 止盈目标")
-    # 4. 21-day rule
-    if held is not None and held >= 21:
-        return dict(sigLabel=f"已{held}天 · 建议平", sigBg="#241d10", sigTxt=GOLD, sigBd="#3a2f18",
-                    tp=True, accent=GOLD, reason="持有超 21 天 · 时间价值衰减放缓")
+    # 4. 21-DTE management rule
+    if dte_left is not None and dte_left <= MANAGE_DTE:
+        return dict(sigLabel=f"{dte_left}DTE · 建议平/展", sigBg="#241d10", sigTxt=GOLD, sigBd="#3a2f18",
+                    tp=True, accent=GOLD, reason=f"剩 {dte_left} DTE · 进入 21 DTE 管理区 · 平仓或展期")
     # 5. approaching the target
     if cap >= EARLY_FLOOR:
         return dict(sigLabel="接近目标", sigBg="#0f2320", sigTxt=TEAL, sigBd="#1a3a35",
@@ -130,8 +139,31 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
         # prefer an explicit days-to-expiry from the contract; else derive it
         dte_left = p.dte_left if p.dte_left is not None else (
             (p.total_dte - p.held) if p.total_dte is not None and p.held is not None else None)
-        sig = _signal(cap, p.held, p.total_dte)
+        sig = _signal(cap, p.held, p.total_dte, dte_left)
         ev = pf.events.get(p.ticker)
+
+        # ---- efficiency reference (unit-time premium) ----
+        if p.held and p.held > 0:
+            per_day = captured / p.held
+            per_day_text = f"{_signed(per_day)}/天"
+            per_day_label = "日均已收"
+            per_day_color = GREEN if per_day >= 0 else RED
+            vel_disp = cap / (p.held / p.total_dte) if (p.total_dte and cap > 0) else 0.0
+            eff_text = f"{vel_disp:.1f}×"
+            eff_color = GREEN if vel_disp >= EARLY_VELOCITY else (TEAL if vel_disp >= 1 else GRAY)
+        else:
+            # live snapshot: today's P&L is the best unit-time datum available
+            per_day_text = f"今日 {_signed(p.daily_pnl)}"
+            per_day_label = "今日盈亏"
+            per_day_color = GREEN if p.daily_pnl >= 0 else RED
+            if cap >= EARLY_FLOOR and dte_left is not None and dte_left >= EARLY_DTE_REMAIN:
+                eff_text, eff_color = "高效 ★", GREEN
+            elif cap >= EARLY_FLOOR:
+                eff_text, eff_color = "尚可", TEAL
+            elif cap > 0:
+                eff_text, eff_color = "偏慢", GRAY
+            else:
+                eff_text, eff_color = "浮亏", RED
 
         has_event, ev_label = False, ""
         ev_color, ev_bg, ev_bd = GRAY, "#12181f", "#1c242e"
@@ -173,12 +205,15 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
             "timeText": (f"{p.held}/{p.total_dte}d" if p.held is not None and p.total_dte
                          else "—"),
             "dteLeftText": (f"DTE {dte_left}" if dte_left is not None else "—"),
-            "dteColor": GOLD if (dte_left is not None and dte_left <= 7) else MUTE,
+            "dteColor": GOLD if (dte_left is not None and dte_left <= MANAGE_DTE) else MUTE,
             "sigLabel": sig["sigLabel"], "sigBg": sig["sigBg"],
             "sigTxt": sig["sigTxt"], "sigBd": sig["sigBd"],
             "annText": (f"{ann * 100:.0f}%" if ann is not None else "—"),
             "annColor": GREEN if cap >= EARLY_FLOOR else SUB,
             "deltaText": (f"Δ {p.delta:.2f}" if p.delta is not None else "Δ —"),
+            # efficiency reference (unit-time premium)
+            "perDayText": per_day_text, "perDayLabel": per_day_label, "perDayColor": per_day_color,
+            "effText": eff_text, "effColor": eff_color,
             # carried for alerts / events
             "_tp": sig["tp"], "_accent": sig["accent"], "_reason": sig["reason"],
             "_cap": cap, "_contract": contract_text, "_dteLeft": dte_left,

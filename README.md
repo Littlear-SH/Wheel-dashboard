@@ -23,13 +23,18 @@ raw portfolio facts (`domain.Portfolio`), and a single **metrics engine**
 (`metrics.build_dashboard`) turns those into the fully-computed view model the
 UI renders. Swapping the data source never touches the frontend.
 
-- **Take-profit logic** (signals, annualized yield, early-take-profit stars,
-  21-day and drawdown warnings) lives in `metrics._signal`. The target is
-  **fixed at 50%** (`TP_TARGET`) — higher targets aren't offered, since holding
-  for the last dollars of premium adds a lot of time/gamma risk for little gain.
-  The opposite case is handled explicitly: a position that captured a lot of
-  premium **fast** (≥40% and collected ≥2× as quickly as time elapsed — e.g. 40%
-  in 2 days with 30 days left) is flagged **提前止盈 ★** rather than left to ride.
+- **Take-profit logic** lives in `metrics._signal`. Two primary exits:
+  **50% profit target** (`TP_TARGET`) and the **21-DTE management rule**
+  (`MANAGE_DTE`) — at ≤21 days to expiration, close/roll regardless of P&L, as
+  gamma risk rises into expiry. Plus an **efficiency-based early exit**: premium
+  that came in fast should be banked before the target.
+  - Known holding period (demo / once the trade blotter is wired): velocity =
+    captured% ÷ time-elapsed ≥ 2× ⇒ 提前止盈 ★ (e.g. 40% in 2 days).
+  - Unknown holding period (live snapshot has no open date): proxy — ≥40%
+    captured while still ≥25 DTE from expiry means it came in fast.
+  The positions table surfaces the **效率 · 单位时间** column for reference:
+  today's P&L (the best per-unit-time datum a snapshot gives), an efficiency
+  rating, and — when days-held is known — 日均已收 / velocity× / annualized.
 - **Three providers**, selected by `WHEELDECK_PROVIDER`:
   - `snapshot` (default) — your **real IBKR positions** from a JSON dump on disk
     (`backend/data/ibkr_snapshot.json`). Parsed by the shared classifier.

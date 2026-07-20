@@ -60,22 +60,23 @@ def _parse_leg(row: dict[str, Any], today: dt.date) -> dict[str, Any]:
     avg = float(row.get("average_price") or 0)
     mkt = float(row.get("market_price") or 0)
     upnl = float(row.get("unrealized_pnl") or 0)
+    dpnl = float(row.get("daily_pnl") or 0)
 
     if asset == "STK":
         return {"kind": "STK", "sym": desc.strip().split()[0], "qty": qty,
-                "avg": avg, "mkt": mkt, "upnl": upnl, "desc": desc}
+                "avg": avg, "mkt": mkt, "upnl": upnl, "dpnl": dpnl, "desc": desc}
 
     m = _OPT_RE.match(desc)
     if not m:
         return {"kind": "UNKNOWN", "sym": desc.split()[0] if desc else "?",
-                "qty": qty, "avg": avg, "mkt": mkt, "upnl": upnl, "desc": desc}
+                "qty": qty, "avg": avg, "mkt": mkt, "upnl": upnl, "dpnl": dpnl, "desc": desc}
 
     sym = m.group("sym")
     exp = _expiry(m.group("mon"), m.group("day"), m.group("yr"))
     return {
         "kind": "OPT", "sym": sym, "right": m.group("right"),
         "strike": float(m.group("strike")), "qty": qty, "avg": avg, "mkt": mkt,
-        "upnl": upnl, "expiry": exp, "dte": max((exp - today).days, 0),
+        "upnl": upnl, "dpnl": dpnl, "expiry": exp, "dte": max((exp - today).days, 0),
         "is_index": sym in _INDEX_SYMBOLS or "(SPX" in desc or "(SPXW" in desc,
         "desc": desc,
     }
@@ -198,6 +199,7 @@ def _short_put(sym: str, lg: dict[str, Any]) -> OptionPosition:
         entry=_total_credit(lg), mark=_total_mark(lg),
         collateral=lg["strike"] * 100 * qty, contracts=qty,
         dte_left=lg["dte"], strategy="Wheel", unrealized_pnl=lg["upnl"],
+        daily_pnl=lg.get("dpnl", 0.0),
     )
 
 
@@ -208,7 +210,7 @@ def _short_call(sym: str, lg: dict[str, Any], strategy: str, covered: bool) -> O
         entry=_total_credit(lg), mark=_total_mark(lg),
         collateral=lg["strike"] * 100 * qty, contracts=qty,
         dte_left=lg["dte"], strategy=strategy, covered=covered,
-        unrealized_pnl=lg["upnl"],
+        unrealized_pnl=lg["upnl"], daily_pnl=lg.get("dpnl", 0.0),
     )
 
 
