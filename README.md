@@ -147,7 +147,8 @@ the ATM implied vol of the nearest position expiry.
 
 ### One command: `./refresh.sh`
 
-`./refresh.sh` (repo root) runs both steps — Flex then Yahoo — reading your Flex
+`./refresh.sh` (repo root) runs all three steps — Flex, Yahoo, and records the
+day's equity point (so the equity curve grows on its own) — reading your Flex
 creds from `backend/.env` (`FLEX_TOKEN`, `FLEX_QUERY_ID`). So the whole daily
 update is one line, and the daily cron is just:
 

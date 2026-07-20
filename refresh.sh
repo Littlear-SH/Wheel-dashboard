@@ -2,6 +2,7 @@
 # One-command daily data refresh — no gateway, no 2FA, cron-friendly.
 #   1) IBKR Flex  → positions / trades / cost basis / margin / cash
 #   2) Yahoo      → greeks spot + implied vol (Δ / Θ)
+#   3) record the day's equity point so the equity curve grows
 #
 # Put your Flex creds in backend/.env (FLEX_TOKEN, FLEX_QUERY_ID); see
 # backend/.env.example. Then just run ./refresh.sh (or cron it).
@@ -16,18 +17,21 @@ if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
 fail=0
 
-echo "== 1/2 Flex · 持仓 / 成交 / 成本 / 保证金 / 现金 =="
+echo "== 1/3 Flex · 持仓 / 成交 / 成本 / 保证金 / 现金 =="
 if [ -n "${FLEX_TOKEN:-}" ] && [ -n "${FLEX_QUERY_ID:-}" ]; then
   "$PY" -m app.refresh_flex || { echo "  ⚠ Flex 拉取失败"; fail=$((fail + 1)); }
 else
   echo "  跳过:未设置 FLEX_TOKEN / FLEX_QUERY_ID(见 backend/.env.example)"
 fi
 
-echo "== 2/2 Yahoo · Greeks 现价 + IV =="
+echo "== 2/3 Yahoo · Greeks 现价 + IV =="
 "$PY" -m app.refresh_market --yahoo || {
   echo "  ⚠ Yahoo 行情拉取失败(需先 pip install yfinance)"
   fail=$((fail + 1))
 }
+
+echo "== 3/3 记录当日权益点(权益曲线自动生长) =="
+"$PY" -m app.record_equity || { echo "  ⚠ 权益点记录失败"; fail=$((fail + 1)); }
 
 echo "---------------------------------------------"
 if [ "$fail" -eq 0 ]; then
