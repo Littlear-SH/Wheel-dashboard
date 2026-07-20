@@ -37,6 +37,9 @@ class Settings:
         "FLEX_BASE_URL",
         "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",
     )
+    # How long to wait for IBKR to generate the statement (wide date ranges are
+    # slower). Raise this if a big backfill query times out.
+    flex_max_wait: float = float(os.getenv("FLEX_MAX_WAIT", "180") or 180)
 
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))

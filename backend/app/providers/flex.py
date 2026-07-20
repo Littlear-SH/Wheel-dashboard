@@ -35,8 +35,12 @@ class FlexError(RuntimeError):
 
 # ---- fetch -----------------------------------------------------------------
 def fetch_statement(token: str, query_id: str, base_url: str,
-                    max_wait: float = 30.0) -> str:
-    """Run the two-step Flex protocol and return the statement XML."""
+                    max_wait: float = 180.0) -> str:
+    """Run the two-step Flex protocol and return the statement XML.
+
+    Wide date ranges (YTD / a year of activity) take IBKR longer to generate,
+    so we poll patiently up to `max_wait` seconds (override via FLEX_MAX_WAIT).
+    """
     if not token or not query_id:
         raise FlexError("FLEX_TOKEN and FLEX_QUERY_ID must be set.")
     with httpx.Client(timeout=30.0) as c:
@@ -51,8 +55,11 @@ def fetch_statement(token: str, query_id: str, base_url: str,
             text = g.text
             if "Statement generation in progress" in text:
                 if time.monotonic() > deadline:
-                    raise FlexError("Flex statement timed out (still generating).")
-                time.sleep(3.0)
+                    raise FlexError(
+                        f"Flex statement still generating after {max_wait:.0f}s. "
+                        f"A wide date range can take longer — raise FLEX_MAX_WAIT "
+                        f"(e.g. FLEX_MAX_WAIT=300) and retry.")
+                time.sleep(5.0)
                 continue
             if "<FlexQueryResponse" not in text:
                 raise FlexError(f"Unexpected Flex response: {text[:200]}")

@@ -41,7 +41,8 @@ def main() -> None:
     ap.add_argument("--period", default="Flex")
     args = ap.parse_args()
 
-    xml = flex.fetch_statement(args.token, args.query, settings.flex_base_url)
+    xml = flex.fetch_statement(args.token, args.query, settings.flex_base_url,
+                               max_wait=settings.flex_max_wait)
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
