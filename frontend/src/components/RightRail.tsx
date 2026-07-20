@@ -15,29 +15,39 @@ export default function RightRail({ premAccum, alerts, alertCount, events }: Pro
         <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
           权利金累计
         </span>
-        <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", gap: 8 }}>
-          <span className="mono" style={{ fontSize: 26, fontWeight: 600, color: "var(--green)" }}>
-            {premAccum.ytd}
-          </span>
-          <span className="mono" style={{ fontSize: 11, color: "var(--mute)" }}>YTD</span>
-        </div>
-        <div style={{ marginTop: 10, display: "flex", gap: 2, height: 34, alignItems: "flex-end" }}>
-          {premAccum.bars.map((b, i) => (
+        {premAccum.bars.length === 0 ? (
+          <div
+            className="mono"
+            style={{ marginTop: 12, fontSize: 10.5, color: "var(--mute)", lineHeight: 1.6 }}
+          >
+            已实现权利金随平仓成交累计。
+            <br />
+            接入成交流水后,这里显示本月 / YTD 收租与月度柱状图。
+          </div>
+        ) : (
+          <>
+            <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", gap: 8 }}>
+              <span className="mono" style={{ fontSize: 26, fontWeight: 600, color: "var(--green)" }}>
+                {premAccum.ytd}
+              </span>
+              <span className="mono" style={{ fontSize: 11, color: "var(--mute)" }}>YTD</span>
+            </div>
+            <div style={{ marginTop: 10, display: "flex", gap: 2, height: 34, alignItems: "flex-end" }}>
+              {premAccum.bars.map((b, i) => (
+                <div key={i} style={{ flex: 1, borderRadius: "2px 2px 0 0", background: b.color, height: b.h }} />
+              ))}
+            </div>
             <div
-              key={i}
-              style={{ flex: 1, borderRadius: "2px 2px 0 0", background: b.color, height: b.h }}
-            />
-          ))}
-        </div>
-        <div
-          className="mono"
-          style={{ marginTop: 8, display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--mute)" }}
-        >
-          <span>
-            本月 <span style={{ color: "var(--green)" }}>{premAccum.monthDelta}</span>
-          </span>
-          <span>目标 {premAccum.target}</span>
-        </div>
+              className="mono"
+              style={{ marginTop: 8, display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--mute)" }}
+            >
+              <span>
+                本月 <span style={{ color: "var(--green)" }}>{premAccum.monthDelta}</span>
+              </span>
+              <span>目标 {premAccum.target}</span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* take-profit alerts */}
@@ -60,6 +70,11 @@ export default function RightRail({ premAccum, alerts, alertCount, events }: Pro
             {alertCount} 待处理
           </span>
         </div>
+        {alerts.length === 0 && (
+          <div className="mono" style={{ marginTop: 11, fontSize: 10, color: "var(--mute)" }}>
+            暂无达到 50% 止盈线的合约
+          </div>
+        )}
         {alerts.map((a, i) => (
           <div
             key={`${a.t}-${i}`}
@@ -91,6 +106,11 @@ export default function RightRail({ premAccum, alerts, alertCount, events }: Pro
         <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
           财报 / 除息提醒
         </span>
+        {events.length === 0 && (
+          <div className="mono" style={{ marginTop: 10, fontSize: 10, color: "var(--mute)" }}>
+            接入财报 / 除息日历后显示
+          </div>
+        )}
         {events.map((e, i) => (
           <div key={`${e.t}-${i}`} style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "flex-start" }}>
             <span

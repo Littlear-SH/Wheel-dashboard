@@ -16,7 +16,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Settings:
-    provider: str = os.getenv("WHEELDECK_PROVIDER", "mock").lower()
+    # "snapshot" by default: serve the real IBKR snapshot on disk if present,
+    # else the API softly falls back to the mock demo (see main.py).
+    provider: str = os.getenv("WHEELDECK_PROVIDER", "snapshot").lower()
 
     # IBKR Client Portal gateway (only used when provider == "ibkr").
     # The gateway is normally reachable at https://localhost:5000 after you run

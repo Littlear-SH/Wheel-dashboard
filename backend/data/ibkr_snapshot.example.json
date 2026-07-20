@@ -1,0 +1,22 @@
+{
+  "captured_at": "2026-07-20",
+  "account_id": "IBKR",
+  "note": "Sanitized example. Copy to ibkr_snapshot.json (gitignored) and replace with your own dump, or run `python -m app.refresh_snapshot`. Field shape matches IBKR MCP get_account_positions / Client Portal positions.",
+  "summary": {
+    "net_liquidation": 120000.0,
+    "total_cash_value": 20000.0,
+    "buying_power": 15000.0
+  },
+  "balances": {
+    "unrealized_pnl": 1500.0,
+    "stock_market_value": 40000.0
+  },
+  "positions": [
+    {"contract_description":"SOFI","position":300,"market_price":7.65,"average_price":8.10,"unrealized_pnl":-135.0,"daily_pnl":3.0,"asset_class":"STK"},
+    {"contract_description":"SOFI Aug21'26 8 CALL @AMEX","position":-3,"market_price":0.22,"average_price":0.43,"unrealized_pnl":63.0,"daily_pnl":5.0,"asset_class":"OPT"},
+    {"contract_description":"HOOD Aug21'26 20 PUT @AMEX","position":-2,"market_price":0.62,"average_price":0.95,"unrealized_pnl":66.0,"daily_pnl":4.0,"asset_class":"OPT"},
+    {"contract_description":"NVDA Jan15'27 100 CALL @AMEX","position":1,"market_price":59.80,"average_price":42.00,"unrealized_pnl":1780.0,"daily_pnl":40.0,"asset_class":"OPT"},
+    {"contract_description":"GOOGL Jan15'27 150 CALL @AMEX","position":1,"market_price":44.20,"average_price":38.50,"unrealized_pnl":570.0,"daily_pnl":10.0,"asset_class":"OPT"},
+    {"contract_description":"GOOGL Aug21'26 210 CALL @AMEX","position":-1,"market_price":0.95,"average_price":1.85,"unrealized_pnl":90.0,"daily_pnl":8.0,"asset_class":"OPT"}
+  ]
+}

@@ -19,35 +19,47 @@ from .base import PortfolioProvider
 
 class MockProvider(PortfolioProvider):
     def get_portfolio(self) -> Portfolio:
+        def sp(t, kind, strike, entry, mark, total_dte, held, collat, delta, strat="Wheel"):
+            return OptionPosition(
+                ticker=t, kind=kind, strike=strike, entry=entry, mark=mark,
+                collateral=collat, total_dte=total_dte, held=held,
+                dte_left=total_dte - held, delta=delta, strategy=strat)
+
         positions = [
-            OptionPosition("F", "PUT", 11, 40, 23, 35, 2, 1100, 0.18),
-            OptionPosition("PLTR", "PUT", 24, 128, 58, 40, 12, 2400, 0.20),
-            OptionPosition("NVDA", "CALL", 130, 610, 180, 45, 20, 13000, 0.31),
-            OptionPosition("MARA", "PUT", 18, 110, 52, 35, 8, 1800, 0.29),
-            OptionPosition("AMD", "CALL", 150, 520, 270, 40, 19, 15000, 0.28),
-            OptionPosition("HOOD", "PUT", 20, 95, 62, 45, 22, 2000, 0.22),
-            OptionPosition("SOFI", "PUT", 8, 52, 43, 30, 5, 800, 0.19),
-            OptionPosition("INTC", "PUT", 30, 70, 92, 35, 9, 3000, 0.30),
-            OptionPosition("GOOGL", "CALL", 210, 185, 95, 30, 6, 3665, 0.27, "PMCC"),
-            OptionPosition("META", "CALL", 580, 240, 60, 30, 20, 8960, 0.18, "PMCC"),
-            OptionPosition("AMZN", "CALL", 205, 150, 88, 30, 12, 3250, 0.30, "PMCC"),
+            sp("F", "PUT", 11, 40, 23, 35, 2, 1100, 0.18),
+            sp("PLTR", "PUT", 24, 128, 58, 40, 12, 2400, 0.20),
+            sp("NVDA", "CALL", 130, 610, 180, 45, 20, 13000, 0.31),
+            sp("MARA", "PUT", 18, 110, 52, 35, 8, 1800, 0.29),
+            sp("AMD", "CALL", 150, 520, 270, 40, 19, 15000, 0.28),
+            sp("HOOD", "PUT", 20, 95, 62, 45, 22, 2000, 0.22),
+            sp("SOFI", "PUT", 8, 52, 43, 30, 5, 800, 0.19),
+            sp("INTC", "PUT", 30, 70, 92, 35, 9, 3000, 0.30),
+            sp("GOOGL", "CALL", 210, 185, 95, 30, 6, 3665, 0.27, "PMCC"),
+            sp("META", "CALL", 580, 240, 60, 30, 20, 8960, 0.18, "PMCC"),
+            sp("AMZN", "CALL", 205, 150, 88, 30, 12, 3250, 0.30, "PMCC"),
         ]
+
+        def leap(t, strike, dte, delta, cost, now, extrinsic, theta, covered,
+                 short_strike=None, short_dte=None, short_delta=None,
+                 short_entry=None, short_mark=None):
+            return LeapPosition(
+                ticker=t, strike=strike, dte=dte, cost=cost, now=now, delta=delta,
+                extrinsic=extrinsic, theta=theta, covered=covered,
+                short_strike=short_strike, short_dte=short_dte, short_delta=short_delta,
+                short_entry=short_entry, short_mark=short_mark)
 
         leaps = [
             # PMCC (covered) — carry short-leg details
-            LeapPosition("GOOGL", 150, 520, 0.82, 3850, 4420, 180, -2, True,
-                         short_strike=210, short_dte=24, short_delta=0.27,
-                         short_entry=185, short_mark=95),
-            LeapPosition("META", 450, 610, 0.85, 9200, 8650, 420, -4, True,
-                         short_strike=580, short_dte=10, short_delta=0.18,
-                         short_entry=240, short_mark=60),
-            LeapPosition("AMZN", 180, 480, 0.80, 3400, 3120, 150, -2, True,
-                         short_strike=205, short_dte=18, short_delta=0.30,
-                         short_entry=150, short_mark=88),
+            leap("GOOGL", 150, 520, 0.82, 3850, 4420, 180, -2, True,
+                 short_strike=210, short_dte=24, short_delta=0.27, short_entry=185, short_mark=95),
+            leap("META", 450, 610, 0.85, 9200, 8650, 420, -4, True,
+                 short_strike=580, short_dte=10, short_delta=0.18, short_entry=240, short_mark=60),
+            leap("AMZN", 180, 480, 0.80, 3400, 3120, 150, -2, True,
+                 short_strike=205, short_dte=18, short_delta=0.30, short_entry=150, short_mark=88),
             # pure long LEAPs (uncovered)
-            LeapPosition("NVDA", 100, 380, 0.78, 4200, 5980, 620, -4, False),
-            LeapPosition("AMD", 120, 300, 0.72, 2800, 2540, 540, -3, False),
-            LeapPosition("MSFT", 380, 95, 0.68, 6200, 7100, 210, -6, False),
+            leap("NVDA", 100, 380, 0.78, 4200, 5980, 620, -4, False),
+            leap("AMD", 120, 300, 0.72, 2800, 2540, 540, -3, False),
+            leap("MSFT", 380, 95, 0.68, 6200, 7100, 210, -6, False),
         ]
 
         lots = [

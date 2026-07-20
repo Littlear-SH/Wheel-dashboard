@@ -30,9 +30,34 @@ UI renders. Swapping the data source never touches the frontend.
   The opposite case is handled explicitly: a position that captured a lot of
   premium **fast** (≥40% and collected ≥2× as quickly as time elapsed — e.g. 40%
   in 2 days with 30 days left) is flagged **提前止盈 ★** rather than left to ride.
-- **Two providers**, selected by `WHEELDECK_PROVIDER`:
-  - `mock` (default) — the demo portfolio, no broker needed.
+- **Three providers**, selected by `WHEELDECK_PROVIDER`:
+  - `snapshot` (default) — your **real IBKR positions** from a JSON dump on disk
+    (`backend/data/ibkr_snapshot.json`). Parsed by the shared classifier.
+  - `mock` — the demo portfolio, no broker needed.
   - `ibkr` — live positions/balances from an IBKR Client Portal gateway.
+  If the snapshot file is missing, the API softly falls back to `mock` and says
+  so in `meta.warning`, so the UI never goes blank.
+
+### How the real book is classified
+
+`providers/ibkr_parse.py` groups every position by underlying and sorts the legs
+into: cash-secured PUTs, covered CALLs, PMCC (LEAP + short call), pure long
+LEAPs, stock lots, and an **其他 / 对冲** bucket for everything that isn't a
+plain wheel trade (vertical spreads, SPX/index hedges, boxes, speculative
+longs). It's deliberately conservative — genuine multi-leg structures go to
+*others* rather than being mislabeled as wheel trades.
+
+### What a positions snapshot can and can't tell us
+
+Exact from the snapshot (drives the core view): entry credit, current mark,
+**captured-%**, take-profit signal, unrealized P&L, break-even, cost basis.
+
+Not in a positions snapshot, shown as **待接入** until a data source is wired:
+per-position **days held / annualized / efficiency×** (needs the opening trade
+date), portfolio **Greeks** (needs a market-data/greeks feed), and the
+**premium ledger / equity curve** (accumulate going forward — see below). This
+matches the request to track *current positions and future flows* rather than
+reconstructing deep history.
 
 ## Quick start (mock data, zero broker setup)
 
@@ -55,7 +80,26 @@ npm run dev        # http://localhost:5173  (proxies /api to :8000)
 
 Open http://localhost:5173.
 
-## Connecting your real IBKR account
+## Your real IBKR data (snapshot mode — default)
+
+The dashboard reads `backend/data/ibkr_snapshot.json`: a dump of your open
+positions plus account summary/balances. Generate it two ways:
+
+- **From a Claude session with the IBKR MCP connected** — have it call
+  `get_account_positions` / `get_account_summary` / `get_account_balances` and
+  write the result, then normalize with:
+  ```bash
+  python -m app.refresh_snapshot raw.json --account U1234567
+  ```
+- **From the live gateway** — use `WHEELDECK_PROVIDER=ibkr` instead (below); no
+  file needed.
+
+> **Privacy:** `ibkr_snapshot.json` holds your live brokerage positions and is
+> **git-ignored** — it is never committed. Only `ibkr_snapshot.example.json`
+> (sanitized) is in the repo. The container is ephemeral, so regenerate the
+> snapshot per session, or run the live gateway.
+
+## Connecting your real IBKR account (live gateway)
 
 1. Download the **Client Portal Gateway** (`clientportal.gw`) from IBKR.
 2. Run it and authenticate in the browser (2FA via the IBKR mobile app):
@@ -92,6 +136,11 @@ flags the gaps, so wiring your own blotter is where to refine next.
 
 ## Roadmap
 
-- Trade-blotter ingestion for exact entry premium / days held / per-lot premium.
+- **Snapshot history** — append `(date, NLV, realized premium)` on each refresh
+  to build the equity curve and premium accumulation *going forward* (the
+  request: track current positions and future flows, not deep history).
+- **Trade-blotter ingestion** — attribute opening trades to positions for exact
+  days-held / annualized / efficiency×, and realized-premium ledger entries.
+- **Greeks feed** — populate the portfolio Greeks strip from a market-data source.
 - One-click roll / take-profit order tickets via the IBKR order API.
 - The watchlist screen (covered-call & cash-secured-put candidates) from the design.

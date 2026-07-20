@@ -1,6 +1,7 @@
 import type { Equity } from "../types";
 
 export default function EquityCurve({ equity }: { equity: Equity }) {
+  const empty = equity.months.length < 2;
   return (
     <div style={{ borderTop: "1px solid var(--line)", padding: "16px 20px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
@@ -18,6 +19,25 @@ export default function EquityCurve({ equity }: { equity: Equity }) {
         </div>
       </div>
 
+      {empty ? (
+        <div
+          className="mono"
+          style={{
+            height: 148,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "var(--mute)",
+            fontSize: 11,
+            border: "1px dashed var(--border)",
+            borderRadius: 8,
+            textAlign: "center",
+            padding: 12,
+          }}
+        >
+          曲线随每次快照累积 · 当前权益 {equity.eqLabel} · 记录一个数据点后开始绘制
+        </div>
+      ) : (
       <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style={{ width: "100%", height: 148, display: "block" }}>
         <defs>
           <linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1">
@@ -32,12 +52,15 @@ export default function EquityCurve({ equity }: { equity: Equity }) {
         <polyline points={equity.eqLine} fill="none" stroke="#4a9eff" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         <polyline points={equity.premLine} fill="none" stroke="#3fb950" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
+      )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 4px 0" }}>
-        {equity.months.map((m, i) => (
-          <span key={i} className="mono" style={{ fontSize: 9, color: "var(--dim)" }}>{m}</span>
-        ))}
-      </div>
+      {!empty && (
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 4px 0" }}>
+          {equity.months.map((m, i) => (
+            <span key={i} className="mono" style={{ fontSize: 9, color: "var(--dim)" }}>{m}</span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

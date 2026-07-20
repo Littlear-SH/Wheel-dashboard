@@ -21,3 +21,7 @@ dist/
 
 # TS build info
 *.tsbuildinfo
+
+# Real IBKR snapshot (contains live brokerage positions — do NOT commit)
+backend/data/ibkr_snapshot.json
+backend/data/history.jsonl

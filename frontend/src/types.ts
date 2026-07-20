@@ -6,6 +6,7 @@ export interface Meta {
   status: string;
   tpPct: number; // fixed take-profit target (50)
   earlyFloorPct: number; // early-take-profit floor (40)
+  greeksAvailable: boolean;
   warning?: string;
 }
 
@@ -59,7 +60,7 @@ export interface Position {
   capText: string;
   capTextColor: string;
   tpLineW: string;
-  timeW: string;
+  timeW: string | null;
   collectedText: string;
   collectedColor: string;
   entryText: string;
@@ -183,6 +184,15 @@ export interface PremAccum {
   target: string;
 }
 
+export interface Other {
+  t: string;
+  label: string;
+  detail: string;
+  mv: string;
+  pnl: string;
+  pnlColor: string;
+}
+
 export interface Dashboard {
   meta: Meta;
   kpis: Kpi[];
@@ -191,6 +201,7 @@ export interface Dashboard {
   positions: Position[];
   posCount: number;
   stratCounts: Record<string, number>;
+  others: Other[];
   premAccum: PremAccum;
   alerts: Alert[];
   alertCount: number;

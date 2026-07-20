@@ -16,30 +16,44 @@ Strategy = Literal["Wheel", "PMCC"]
 
 @dataclass
 class OptionPosition:
-    """A short option leg (cash-secured PUT or covered/PMCC CALL)."""
+    """A short option leg (cash-secured PUT or covered/PMCC CALL).
+
+    entry/mark/collateral are TOTAL dollars for the whole position (all
+    contracts), so ratios like captured-% are contract-count independent.
+    Fields that a positions snapshot can't supply (delta, days held, entry DTE)
+    are Optional and render as "—" until a trade-history source fills them.
+    """
     ticker: str
     kind: OptionKind
     strike: float
-    entry: float          # credit received at open, in dollars per contract
-    mark: float           # current buy-back cost, dollars per contract
-    total_dte: int        # DTE at entry (contract tenor)
-    held: int             # days held so far
-    collateral: float     # cash secured / notional tied up, dollars
-    delta: float
+    entry: float                    # total credit received at open, dollars
+    mark: float                     # total current buy-back cost, dollars
+    collateral: float               # cash secured / notional tied up, dollars
+    contracts: int = 1
+    delta: Optional[float] = None
+    dte_left: Optional[int] = None  # days to expiry (from the contract)
+    total_dte: Optional[int] = None # tenor at entry (needs open date)
+    held: Optional[int] = None      # days held (needs open date)
     strategy: Strategy = "Wheel"
+    covered: bool = True            # short CALL backed by shares / a LEAP
+    unrealized_pnl: float = 0.0
 
 
 @dataclass
 class LeapPosition:
-    """A long-dated call. Covered => PMCC; uncovered => pure long."""
+    """A long-dated call. Covered => PMCC; uncovered => pure long.
+
+    cost/now are TOTAL dollars for the whole position (all contracts).
+    """
     ticker: str
     strike: float
     dte: int
-    delta: float
-    cost: float           # premium paid, dollars per contract
-    now: float            # current mark, dollars per contract
-    extrinsic: float
-    theta: float
+    cost: float           # total premium paid, dollars
+    now: float            # total current mark, dollars
+    contracts: int = 1
+    delta: Optional[float] = None
+    extrinsic: Optional[float] = None
+    theta: Optional[float] = None
     covered: bool = False
     # Short leg details, only meaningful when covered (PMCC).
     short_strike: Optional[float] = None
@@ -91,6 +105,18 @@ class TechSnapshot:
 
 
 @dataclass
+class OtherPosition:
+    """A leg that isn't a plain Wheel/PMCC position — a vertical spread, an
+    index hedge, a box, a speculative long. Shown in a simplified list so the
+    account view is complete without pretending these are wheel trades."""
+    ticker: str
+    label: str            # e.g. "PUT 价差", "指数/对冲", "投机多头 CALL"
+    detail: str           # human-readable leg description
+    market_value: float
+    unrealized_pnl: float
+
+
+@dataclass
 class Balances:
     portfolio_value: float
     unrealized_pnl: float
@@ -99,6 +125,7 @@ class Balances:
     boxx: float
     premium_month: float
     premium_ytd: float
+    buying_power: float = 0.0
 
 
 @dataclass
@@ -111,8 +138,12 @@ class Portfolio:
     positions: list[OptionPosition] = field(default_factory=list)
     leaps: list[LeapPosition] = field(default_factory=list)
     lots: list[ShareLot] = field(default_factory=list)
+    others: list[OtherPosition] = field(default_factory=list)
     ledger: list[LedgerEntry] = field(default_factory=list)
     events: dict[str, CorporateEvent] = field(default_factory=dict)
-    # 7-month history for the equity curve: (label, equity, cumulative premium)
+    # history for the equity curve: (label, equity, cumulative premium).
+    # Empty for a fresh live account — it fills in as snapshots accumulate.
     equity_history: list[tuple[str, float, float]] = field(default_factory=list)
     premium_target: float = 1500.0
+    # portfolio Greeks, when a market-data source provides them (else None)
+    greeks_available: bool = True

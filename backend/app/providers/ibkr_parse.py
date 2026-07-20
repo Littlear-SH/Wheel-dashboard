@@ -1,0 +1,241 @@
+"""Parse a raw IBKR positions snapshot into a domain.Portfolio.
+
+Shared by the snapshot provider (reads a saved JSON dump) and the live Client
+Portal provider (same position shape), so classification lives in one place.
+
+A position row looks like (MCP `get_account_positions` / CPAPI both):
+    {"contract_description": "COHR Aug21'26 320 PUT @AMEX",
+     "position": -1, "average_price": 32.85, "market_price": 63.44,
+     "unrealized_pnl": -3058.8, "asset_class": "OPT"}
+
+Classification per underlying (best-effort, deliberately conservative — genuine
+multi-leg structures are bucketed into `others` rather than mislabeled as wheel
+trades):
+  - index options (SPX/SPXW)                      -> others ("指数/对冲")
+  - short puts, no long put on the name           -> cash-secured PUT (Wheel)
+  - a long put present on the name                -> whole put side -> others (spread)
+  - long call, DTE > 180                          -> LEAP (PMCC if a short call covers it)
+  - long call, DTE <= 180, with a short call      -> call vertical -> others
+  - short call vs >=100 shares                    -> covered CALL (Wheel)
+  - short call, nothing to cover it               -> others ("裸 CALL")
+  - stock lots                                    -> cost-basis holdings
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+from collections import defaultdict
+from typing import Any, Optional
+
+from ..domain import (
+    Balances,
+    LeapPosition,
+    OptionPosition,
+    OtherPosition,
+    Portfolio,
+    ShareLot,
+)
+
+_MONTHS = {m: i for i, m in enumerate(
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], start=1)}
+
+# "AAPL Aug21'26 165 PUT @AMEX"  /  "SPX Aug20'26 7050 PUT (SPX) @CBOE"
+_OPT_RE = re.compile(
+    r"^(?P<sym>\S+)\s+(?P<mon>[A-Z][a-z]{2})(?P<day>\d{1,2})'(?P<yr>\d{2})\s+"
+    r"(?P<strike>[\d.]+)\s+(?P<right>PUT|CALL)\b"
+)
+_INDEX_SYMBOLS = {"SPX", "SPXW", "NDX", "RUT", "VIX"}
+LEAP_DTE = 150  # a long call beyond this is treated as a LEAP (PMCC long leg)
+
+
+def _expiry(mon: str, day: str, yr: str) -> dt.date:
+    return dt.date(2000 + int(yr), _MONTHS[mon], int(day))
+
+
+def _parse_leg(row: dict[str, Any], today: dt.date) -> dict[str, Any]:
+    desc = row.get("contract_description", "")
+    asset = (row.get("asset_class") or "").upper()
+    qty = float(row.get("position") or 0)
+    avg = float(row.get("average_price") or 0)
+    mkt = float(row.get("market_price") or 0)
+    upnl = float(row.get("unrealized_pnl") or 0)
+
+    if asset == "STK":
+        return {"kind": "STK", "sym": desc.strip().split()[0], "qty": qty,
+                "avg": avg, "mkt": mkt, "upnl": upnl, "desc": desc}
+
+    m = _OPT_RE.match(desc)
+    if not m:
+        return {"kind": "UNKNOWN", "sym": desc.split()[0] if desc else "?",
+                "qty": qty, "avg": avg, "mkt": mkt, "upnl": upnl, "desc": desc}
+
+    sym = m.group("sym")
+    exp = _expiry(m.group("mon"), m.group("day"), m.group("yr"))
+    return {
+        "kind": "OPT", "sym": sym, "right": m.group("right"),
+        "strike": float(m.group("strike")), "qty": qty, "avg": avg, "mkt": mkt,
+        "upnl": upnl, "expiry": exp, "dte": max((exp - today).days, 0),
+        "is_index": sym in _INDEX_SYMBOLS or "(SPX" in desc or "(SPXW" in desc,
+        "desc": desc,
+    }
+
+
+def _total_credit(leg: dict[str, Any]) -> float:
+    return leg["avg"] * 100 * abs(leg["qty"])
+
+
+def _total_mark(leg: dict[str, Any]) -> float:
+    return leg["mkt"] * 100 * abs(leg["qty"])
+
+
+def parse_portfolio(
+    raw: dict[str, Any], account_id: str = "IBKR",
+    captured_at: Optional[str] = None,
+) -> Portfolio:
+    today = dt.date.fromisoformat(captured_at) if captured_at else dt.date.today()
+    legs = [_parse_leg(r, today) for r in raw.get("positions", [])]
+
+    by_sym: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(
+        lambda: {"stk": [], "put_s": [], "put_l": [], "call_s": [], "call_l": [],
+                 "index": [], "unknown": []})
+    for lg in legs:
+        b = by_sym[lg["sym"]]
+        if lg["kind"] == "STK":
+            b["stk"].append(lg)
+        elif lg["kind"] == "UNKNOWN":
+            b["unknown"].append(lg)
+        elif lg.get("is_index"):
+            b["index"].append(lg)
+        elif lg["right"] == "PUT":
+            (b["put_s"] if lg["qty"] < 0 else b["put_l"]).append(lg)
+        else:
+            (b["call_s"] if lg["qty"] < 0 else b["call_l"]).append(lg)
+
+    positions: list[OptionPosition] = []
+    leaps: list[LeapPosition] = []
+    lots: list[ShareLot] = []
+    others: list[OtherPosition] = []
+
+    for sym, b in by_sym.items():
+        shares = sum(s["qty"] for s in b["stk"])
+
+        # stock lots -> cost-basis holdings (skip dust / fractional trackers)
+        for s in b["stk"]:
+            if s["qty"] >= 1:
+                lots.append(ShareLot(ticker=sym, shares=int(round(s["qty"])),
+                                     orig_cost=s["avg"], collected=0.0, last=s["mkt"]))
+
+        # index / hedge legs -> others
+        for lg in b["index"]:
+            others.append(_other(lg, "指数/对冲"))
+        for lg in b["unknown"]:
+            others.append(_other(lg, "其他"))
+
+        # ---- PUT side ----
+        if b["put_l"]:  # a long put on the name => spread, don't call it a CSP
+            for lg in b["put_s"] + b["put_l"]:
+                others.append(_other(lg, "PUT 价差"))
+        else:
+            for lg in b["put_s"]:
+                positions.append(_short_put(sym, lg))
+
+        # ---- CALL side ----
+        long_calls = list(b["call_l"])
+        short_calls = list(b["call_s"])
+        leap_legs = [c for c in long_calls if c["dte"] > LEAP_DTE]
+        near_long = [c for c in long_calls if c["dte"] <= LEAP_DTE]
+
+        # A near-dated long call PAIRED WITH a short call (and no LEAP) is a
+        # vertical call spread — both legs to others. Without a short call, a
+        # long call is a directional long, not a spread.
+        if short_calls and near_long and not leap_legs:
+            for lg in near_long + short_calls:
+                others.append(_other(lg, "CALL 价差"))
+            short_calls, near_long = [], []
+
+        short_contracts = sum(abs(c["qty"]) for c in short_calls)
+        rep_short = short_calls[0] if short_calls else None  # for PMCC break-even
+        covered = rep_short is not None
+
+        # all remaining long calls -> LEAP table (covered => PMCC)
+        for lg in (leap_legs + near_long):
+            leaps.append(LeapPosition(
+                ticker=sym, strike=lg["strike"], dte=lg["dte"],
+                cost=_total_credit(lg), now=_total_mark(lg),
+                contracts=int(abs(lg["qty"])), covered=covered,
+                short_strike=rep_short["strike"] if covered else None,
+                short_dte=rep_short["dte"] if covered else None,
+                short_entry=(rep_short["avg"] * 100) if covered else None,
+                short_mark=(rep_short["mkt"] * 100) if covered else None,
+            ))
+
+        # short calls -> PMCC short leg / covered call / naked
+        if short_calls:
+            if leap_legs:
+                for lg in short_calls:
+                    positions.append(_short_call(sym, lg, "PMCC", covered=True))
+            elif shares >= 100 * short_contracts * 0.5:  # backed by stock
+                for lg in short_calls:
+                    positions.append(_short_call(sym, lg, "Wheel", covered=True))
+            else:
+                for lg in short_calls:
+                    others.append(_other(lg, "裸 CALL"))
+
+    balances = _balances(raw)
+    return Portfolio(
+        account_id=account_id, source="ibkr", status="OPEN",
+        balances=balances, positions=positions, leaps=leaps, lots=lots,
+        others=others, ledger=[], events={}, equity_history=[],
+        premium_target=1500, greeks_available=False,
+    )
+
+
+def _short_put(sym: str, lg: dict[str, Any]) -> OptionPosition:
+    qty = int(abs(lg["qty"]))
+    return OptionPosition(
+        ticker=sym, kind="PUT", strike=lg["strike"],
+        entry=_total_credit(lg), mark=_total_mark(lg),
+        collateral=lg["strike"] * 100 * qty, contracts=qty,
+        dte_left=lg["dte"], strategy="Wheel", unrealized_pnl=lg["upnl"],
+    )
+
+
+def _short_call(sym: str, lg: dict[str, Any], strategy: str, covered: bool) -> OptionPosition:
+    qty = int(abs(lg["qty"]))
+    return OptionPosition(
+        ticker=sym, kind="CALL", strike=lg["strike"],
+        entry=_total_credit(lg), mark=_total_mark(lg),
+        collateral=lg["strike"] * 100 * qty, contracts=qty,
+        dte_left=lg["dte"], strategy=strategy, covered=covered,
+        unrealized_pnl=lg["upnl"],
+    )
+
+
+def _other(lg: dict[str, Any], label: str) -> OtherPosition:
+    side = "空" if lg["qty"] < 0 else "多"
+    if lg["kind"] == "OPT":
+        detail = f"{side} {int(abs(lg['qty']))}× {lg['right']} ${lg['strike']:g} · {lg['dte']}d"
+    else:
+        detail = lg.get("desc", "")
+    return OtherPosition(
+        ticker=lg["sym"], label=label, detail=detail,
+        market_value=lg["mkt"] * 100 * lg["qty"] if lg["kind"] == "OPT" else lg["mkt"] * lg["qty"],
+        unrealized_pnl=lg["upnl"],
+    )
+
+
+def _balances(raw: dict[str, Any]) -> Balances:
+    s = raw.get("summary", {}) or {}
+    bal = raw.get("balances", {}) or {}
+    equity = float(s.get("net_liquidation") or 0)
+    upnl = float(bal.get("unrealized_pnl") or 0)
+    cash = float(s.get("total_cash_value") or 0)
+    return Balances(
+        portfolio_value=equity,
+        unrealized_pnl=upnl,
+        unrealized_pnl_pct=(upnl / equity * 100) if equity else 0.0,
+        cash=cash, boxx=0.0,
+        premium_month=0.0, premium_ytd=0.0,
+        buying_power=float(s.get("buying_power") or 0),
+    )

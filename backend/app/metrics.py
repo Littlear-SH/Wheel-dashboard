@@ -8,7 +8,7 @@ recomputed for the `tp` the client requests.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from .domain import Portfolio
 
@@ -38,7 +38,12 @@ def _fmt_usd(n: float) -> str:
     return "$" + f"{round(n):,}"
 
 
-def _signal(cap: float, held: int, total_dte: int) -> dict[str, Any]:
+def _signed(n: float) -> str:
+    """+$1,234 / -$1,234 with a leading sign."""
+    return ("+$" if n >= 0 else "-$") + f"{abs(round(n)):,}"
+
+
+def _signal(cap: float, held: Optional[int], total_dte: Optional[int]) -> dict[str, Any]:
     """Take-profit signal for a short option, against a fixed 50% target.
 
     Priority (first match wins):
@@ -47,18 +52,23 @@ def _signal(cap: float, held: int, total_dte: int) -> dict[str, Any]:
                                   case, e.g. 40% in 2 days with 30 DTE left).
                                   This is checked before the plain 50% target so
                                   an efficient winner is flagged as ★, not merely
-                                  "on target".
+                                  "on target". Requires a known holding period.
       3. reached 50%           -> take profit (★ if it was also quick, <=7 days)
       4. held >= 21 days       -> close (time decay has slowed regardless)
       5. approaching (>=40%)    -> watch
       6. otherwise             -> hold
+
+    When the holding period is unknown (a live snapshot has no open date), the
+    velocity and 21-day rules are skipped and the signal is driven purely by the
+    exact captured-% — steps 1, 3(target), 5, 6.
     """
     tp_pct = round(TP_TARGET * 100)
-    time_frac = held / total_dte if total_dte else 0.0
+    known = held is not None and total_dte
+    time_frac = (held / total_dte) if known else 0.0
     # efficiency: profit captured relative to time spent. >1 means you're
     # collecting premium faster than the clock is running.
     vel = cap / time_frac if cap > 0 and time_frac > 0 else 0.0
-    fast = cap >= EARLY_FLOOR and vel >= EARLY_VELOCITY
+    fast = known and cap >= EARLY_FLOOR and vel >= EARLY_VELOCITY
 
     if cap < 0:
         return dict(sigLabel="监控 ▼", sigBg="#2a1416", sigTxt=RED, sigBd="#4a1d20",
@@ -70,14 +80,15 @@ def _signal(cap: float, held: int, total_dte: int) -> dict[str, Any]:
                     reason=f"{held} 天已收 {cap * 100:.0f}% · 效率 {vel:.1f}× · 时间价值大头已到手,建议提前止盈")
     # 3. reached the 50% target
     if cap >= TP_TARGET:
-        if held <= 7 or fast:
+        if fast or (held is not None and held <= 7):
             return dict(sigLabel="提前止盈 ★", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c5a30",
                         tp=True, accent=GREEN,
-                        reason=f"已达 {tp_pct}% 且仅持有 {held} 天 · 效率极高")
+                        reason=(f"已达 {tp_pct}% 且仅持有 {held} 天 · 效率极高" if held is not None
+                                else f"已达 {tp_pct}% · 效率极高"))
         return dict(sigLabel="达标 · 可止盈", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c3a26",
                     tp=True, accent=GREEN, reason=f"已达 {tp_pct}% 止盈目标")
     # 4. 21-day rule
-    if held >= 21:
+    if held is not None and held >= 21:
         return dict(sigLabel=f"已{held}天 · 建议平", sigBg="#241d10", sigTxt=GOLD, sigBd="#3a2f18",
                     tp=True, accent=GOLD, reason="持有超 21 天 · 时间价值衰减放缓")
     # 5. approaching the target
@@ -103,8 +114,11 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
     for p in pf.positions:
         captured = p.entry - p.mark
         cap = captured / p.entry if p.entry else 0.0
-        ann = (captured / p.collateral) * (365 / p.held) if p.collateral and p.held else 0.0
-        dte_left = p.total_dte - p.held
+        ann = ((captured / p.collateral) * (365 / p.held)
+               if p.collateral and p.held else None)
+        # prefer an explicit days-to-expiry from the contract; else derive it
+        dte_left = p.dte_left if p.dte_left is not None else (
+            (p.total_dte - p.held) if p.total_dte is not None and p.held is not None else None)
         sig = _signal(cap, p.held, p.total_dte)
         ev = pf.events.get(p.ticker)
 
@@ -112,47 +126,54 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
         ev_color, ev_bg, ev_bd = GRAY, "#12181f", "#1c242e"
         if ev and ev.earnings_in is not None:
             has_event, ev_label = True, f"⚡{ev.earnings_in}d"
-            if ev.earnings_in <= dte_left:
+            if dte_left is not None and ev.earnings_in <= dte_left:
                 ev_color, ev_bg, ev_bd = RED, "#2a1416", "#4a1d20"
         elif ev and ev.exdiv_in is not None:
             has_event, ev_label = True, f"💲{ev.exdiv_in}d"
-            if ev.exdiv_in <= dte_left and p.kind == "CALL":
+            if dte_left is not None and ev.exdiv_in <= dte_left and p.kind == "CALL":
                 ev_color, ev_bg, ev_bd = GOLD, "#241d10", "#3a2f18"
 
         is_pmcc = p.strategy == "PMCC"
+        qty = f" ×{p.contracts}" if p.contracts and p.contracts != 1 else ""
+        contract_text = f"{p.kind} ${p.strike:g}{qty}"
         out.append({
             "t": p.ticker,
             "strat": p.strategy,
             "kind": p.kind,
             "hasEvent": has_event, "evLabel": ev_label,
             "evColor": ev_color, "evBg": ev_bg, "evBd": ev_bd,
-            "stratBadge": "PMCC" if is_pmcc else "WHEEL",
+            "stratBadge": "PMCC" if is_pmcc else ("裸" if not p.covered else "WHEEL"),
             "stratColor": TEAL if is_pmcc else BLUE,
             "stratBg": "#0f2320" if is_pmcc else "#12233a",
             "stratBd": "#1a3a35" if is_pmcc else "#1c3a5a",
             "kindColor": BLUE if p.kind == "PUT" else GREEN,
-            "contractText": f"{p.kind} ${p.strike:g}",
+            "contractText": contract_text,
             "capW": f"{max(0.0, min(1.0, cap)) * 100:.4g}%",
             "capColor": _cap_color(cap),
             "capText": f"{cap * 100:.0f}%",
             "capTextColor": RED if cap < 0 else TEXT,
             "tpLineW": f"{round(TP_TARGET * 100)}%",
-            "timeW": f"{p.held / p.total_dte * 100:.4g}%",
-            "collectedText": f"+${captured:g}" if captured >= 0 else f"-${abs(captured):g}",
+            # time marker only when the holding period is known
+            "timeW": (f"{p.held / p.total_dte * 100:.4g}%"
+                      if p.held is not None and p.total_dte else None),
+            "collectedText": f"+${captured:,.0f}" if captured >= 0 else f"-${abs(captured):,.0f}",
             "collectedColor": GREEN if captured >= 0 else RED,
-            "entryText": f"${p.entry:g}",
-            "timeText": f"{p.held}/{p.total_dte}d",
-            "dteLeftText": f"DTE {dte_left}",
-            "dteColor": GOLD if dte_left <= 7 else MUTE,
+            "entryText": f"${p.entry:,.0f}",
+            "timeText": (f"{p.held}/{p.total_dte}d" if p.held is not None and p.total_dte
+                         else "—"),
+            "dteLeftText": (f"DTE {dte_left}" if dte_left is not None else "—"),
+            "dteColor": GOLD if (dte_left is not None and dte_left <= 7) else MUTE,
             "sigLabel": sig["sigLabel"], "sigBg": sig["sigBg"],
             "sigTxt": sig["sigTxt"], "sigBd": sig["sigBd"],
-            "annText": f"{ann * 100:.0f}%",
+            "annText": (f"{ann * 100:.0f}%" if ann is not None else "—"),
             "annColor": GREEN if cap >= EARLY_FLOOR else SUB,
-            "deltaText": f"Δ {p.delta:.2f}",
+            "deltaText": (f"Δ {p.delta:.2f}" if p.delta is not None else "Δ —"),
             # carried for alerts / events
             "_tp": sig["tp"], "_accent": sig["accent"], "_reason": sig["reason"],
-            "_cap": cap, "_contract": f"{p.kind} ${p.strike:g}", "_dteLeft": dte_left,
+            "_cap": cap, "_contract": contract_text, "_dteLeft": dte_left,
         })
+    # surface the biggest opportunities first for a large real book
+    out.sort(key=lambda r: (not r["_tp"], -r["_cap"]))
     return out
 
 
@@ -163,20 +184,21 @@ def _leaps(pf: Portfolio) -> list[dict[str, Any]]:
     for o in ordered:
         pl = o.now - o.cost
         plpct = pl / o.cost if o.cost else 0.0
-        roll = o.dte < 120 or o.delta < 0.70
+        roll = o.dte < 120 or (o.delta is not None and o.delta < 0.70)
+        qty = f" ×{o.contracts}" if o.contracts and o.contracts != 1 else ""
 
         row: dict[str, Any] = {
             "t": o.ticker,
-            "contract": f"CALL ${o.strike:g}",
-            "meta": f"{o.dte}d · Δ {o.delta:.2f}",
+            "contract": f"CALL ${o.strike:g}{qty}",
+            "meta": f"{o.dte}d · Δ {o.delta:.2f}" if o.delta is not None else f"{o.dte}d",
             "cost": _fmt_usd(o.cost),
             "now": _fmt_usd(o.now),
             "pl": (f"+${abs(pl):,.0f}" if pl >= 0 else f"-${abs(pl):,.0f}")
                   + f" ({'+' if plpct >= 0 else ''}{plpct * 100:.1f}%)",
             "plColor": GREEN if pl >= 0 else RED,
             "plW": f"{min(abs(plpct), 0.6) / 0.6 * 100:.4g}%",
-            "extrinsic": f"${o.extrinsic:g}",
-            "theta": f"θ {o.theta:g}/d",
+            "extrinsic": f"${o.extrinsic:g}" if o.extrinsic is not None else "—",
+            "theta": f"θ {o.theta:g}/d" if o.theta is not None else "",
             "roll": roll,
             "rollColor": GOLD if roll else MUTE,
             "dteColor": GOLD if o.dte < 120 else GRAY,
@@ -224,10 +246,30 @@ def _holdings(pf: Portfolio) -> list[dict[str, Any]]:
         gap = h.orig_cost - h.last
         covered = h.last >= eff
         cover_pct = min(per_sh / gap, 1.0) if gap > 0 else 1.0
-        if covered:
-            label = "现价已高于原始成本" if h.last >= h.orig_cost else "收租已覆盖浮亏"
-        else:
-            label = f"收租覆盖浮亏 {cover_pct * 100:.0f}%"
+        pnl_pct = (h.last - h.orig_cost) / h.orig_cost if h.orig_cost else 0.0
+
+        if h.collected <= 0:
+            # No premium attributed yet (fresh live snapshot) — show plain P&L,
+            # not a misleading "0% 追租" bar.
+            up = h.last >= h.orig_cost
+            out.append({
+                "t": h.ticker, "sh": f"{h.shares} 股",
+                "origText": f"${h.orig_cost:.2f}", "effText": f"${h.orig_cost:.2f}",
+                "perShText": "收租待接入", "collectedText": "—",
+                "lastText": f"${h.last:.2f}",
+                "barW": f"{min(abs(pnl_pct), 0.5) / 0.5 * 100:.4g}%",
+                "barColor": GREEN if up else RED,
+                "barLabel": f"浮动 {'+' if pnl_pct >= 0 else ''}{pnl_pct * 100:.1f}%",
+                "statusL": "浮盈" if up else "浮亏",
+                "statusBg": "#12261a" if up else "#2a1416",
+                "statusTx": GREEN if up else RED,
+                "statusBd": "#1c3a26" if up else "#4a1d20",
+                "beText": f"现价 vs 成本 {'+' if pnl_pct >= 0 else ''}{pnl_pct * 100:.1f}%",
+            })
+            continue
+
+        label = ("现价已高于原始成本" if h.last >= h.orig_cost else "收租已覆盖浮亏") \
+            if covered else f"收租覆盖浮亏 {cover_pct * 100:.0f}%"
         out.append({
             "t": h.ticker, "sh": f"{h.shares} 股",
             "origText": f"${h.orig_cost:.2f}", "effText": f"${eff:.2f}",
@@ -353,6 +395,9 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     leaps = _leaps(pf)
     holdings = _holdings(pf)
     events = _events(pf, positions)
+    equity = _equity(pf)
+    if not pf.equity_history:  # show the live NLV in the "not yet plotted" note
+        equity["eqLabel"] = _fmt_usd(b.portfolio_value)
 
     alerts = [{
         "t": p["t"], "contract": p["_contract"], "cap": f"{p['_cap'] * 100:.0f}%",
@@ -360,46 +405,73 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     } for p in positions if p["_tp"]]
     tp_count = len(alerts)
 
-    # strategy allocation
+    # strategy allocation (computed from actual collateral vs LEAP market value)
     wheel_n = sum(1 for p in pf.positions if p.strategy == "Wheel")
     leap_mv = sum(l.now for l in pf.leaps)
     covered_n = sum(1 for l in pf.leaps if l.covered)
     total_leaps = len(pf.leaps)
+    wheel_collat = sum(p.collateral for p in pf.positions if p.strategy == "Wheel")
+    denom = (wheel_collat + leap_mv) or 1
+    wheel_pct = round(wheel_collat / denom * 100)
+    leap_pct = 100 - wheel_pct
+    cover_pct = round(covered_n / total_leaps * 100) if total_leaps else 0
     strat_alloc = [
         {"name": "Wheel · 现金担保", "sub": f"{wheel_n} 合约 · 短 PUT / 备兑 CALL",
-         "mainLabel": "担保占用", "main": _fmt_usd(sum(p.collateral for p in pf.positions if p.strategy == "Wheel")),
-         "foot": f"本月租金 +${b.premium_month:,.0f}", "color": BLUE, "pct": "56%", "pctW": "56%",
+         "mainLabel": "担保占用", "main": _fmt_usd(wheel_collat),
+         "foot": f"未实现权利金 {_signed(sum((p.entry - p.mark) for p in pf.positions if p.strategy == 'Wheel'))}",
+         "color": BLUE, "pct": f"{wheel_pct}%", "pctW": f"{wheel_pct}%",
          "coverLabel": "", "coverW": "0%", "coverColor": BLUE},
         {"name": "LEAP 多头(含 PMCC)", "sub": f"{total_leaps} 张 LEAP · 长期看涨底仓",
          "mainLabel": "市值", "main": _fmt_usd(leap_mv),
-         "foot": "短腿租金 +$610 · 浮盈 +$2,160", "color": GREEN, "pct": "44%", "pctW": "44%",
-         "coverLabel": f"备兑覆盖 {round(covered_n / total_leaps * 100) if total_leaps else 0}% · "
-                       f"{covered_n}/{total_leaps} 张已写短 CALL(PMCC)",
-         "coverW": f"{round(covered_n / total_leaps * 100) if total_leaps else 0}%", "coverColor": TEAL},
+         "foot": f"LEAP 浮盈 {_signed(sum(l.now - l.cost for l in pf.leaps))}",
+         "color": GREEN, "pct": f"{leap_pct}%", "pctW": f"{leap_pct}%",
+         "coverLabel": f"备兑覆盖 {cover_pct}% · {covered_n}/{total_leaps} 张已写短 CALL(PMCC)",
+         "coverW": f"{cover_pct}%", "coverColor": TEAL},
     ]
 
-    greeks = [
-        {"label": "净 Delta", "value": "+142", "sub": "看涨敞口 · 短PUT+LEAP", "color": TEXT},
-        {"label": "Beta加权Δ (SPY)", "value": "+1.8", "sub": "≈ 1.8 手 SPY", "color": TEXT},
-        {"label": "净 Theta", "value": "+$86/日", "sub": "时间价值净流入", "color": GREEN},
-        {"label": "净 Vega", "value": "-$210", "sub": "IV 上升不利", "color": GOLD},
-        {"label": "净 Gamma", "value": "-12", "sub": "临近到期加速", "color": GRAY},
-    ]
+    # Greeks strip only when a market-data source supplies them; a positions
+    # snapshot has none, so we show a "待接入" placeholder rather than fake it.
+    if pf.greeks_available:
+        greeks = [
+            {"label": "净 Delta", "value": "+142", "sub": "看涨敞口 · 短PUT+LEAP", "color": TEXT},
+            {"label": "Beta加权Δ (SPY)", "value": "+1.8", "sub": "≈ 1.8 手 SPY", "color": TEXT},
+            {"label": "净 Theta", "value": "+$86/日", "sub": "时间价值净流入", "color": GREEN},
+            {"label": "净 Vega", "value": "-$210", "sub": "IV 上升不利", "color": GOLD},
+            {"label": "净 Gamma", "value": "-12", "sub": "临近到期加速", "color": GRAY},
+        ]
+    else:
+        greeks = [{"label": lbl, "value": "—", "sub": "待接入希腊字母源", "color": MUTE}
+                  for lbl in ("净 Delta", "Beta加权Δ", "净 Theta", "净 Vega", "净 Gamma")]
 
+    n_tickers = len({p.ticker for p in pf.positions} | {l.ticker for l in pf.leaps}
+                    | {h.ticker for h in pf.lots})
+    # count option legs (positions + LEAPs + other structures), not contract units
+    n_contracts = len(pf.positions) + len(pf.leaps) + len(pf.others)
+    upnl_color = GREEN if b.unrealized_pnl >= 0 else RED
     kpis = [
         {"label": "组合市值", "value": _fmt_usd(b.portfolio_value),
-         "sub": f"{len({p.ticker for p in pf.positions})} 标的 · {len(pf.positions) + total_leaps} 合约",
+         "sub": f"{n_tickers} 标的 · {n_contracts} 合约",
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
-        {"label": "未实现盈亏", "value": f"+${b.unrealized_pnl:,.0f}",
-         "sub": f"+{b.unrealized_pnl_pct:.2f}% 今日", "subColor": GREEN, "color": GREEN, "bg": "#0b0f14"},
-        {"label": "可用现金(含 BOXX)", "value": _fmt_usd(b.cash + b.boxx),
-         "sub": f"现金 {_fmt_usd(b.cash)} + BOXX {_fmt_usd(b.boxx)}",
+        {"label": "未实现盈亏", "value": _signed(b.unrealized_pnl),
+         "sub": f"{'+' if b.unrealized_pnl_pct >= 0 else ''}{b.unrealized_pnl_pct:.2f}%",
+         "subColor": upnl_color, "color": upnl_color, "bg": "#0b0f14"},
+        {"label": "可用资金", "value": _fmt_usd(b.cash),
+         "sub": f"购买力 {_fmt_usd(b.buying_power)}" if b.buying_power else "现金",
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
-        {"label": "权利金 · 本月", "value": f"+${b.premium_month:,.0f}",
-         "sub": f"YTD {_fmt_usd(b.premium_ytd)}", "subColor": GREEN, "color": GREEN, "bg": "#0b0f14"},
+        {"label": "权利金 · 本月", "value": (_signed(b.premium_month) if b.premium_month else "待接入"),
+         "sub": (f"YTD {_fmt_usd(b.premium_ytd)}" if b.premium_ytd else "由平仓成交累计"),
+         "subColor": GREEN if b.premium_month else MUTE,
+         "color": GREEN if b.premium_month else MUTE, "bg": "#0b0f14"},
         {"label": "待止盈信号", "value": f"{tp_count} 合约",
          "sub": "见右侧提醒 →", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
     ]
+
+    others = [{
+        "t": o.ticker, "label": o.label, "detail": o.detail,
+        "mv": _fmt_usd(o.market_value),
+        "pnl": _signed(o.unrealized_pnl),
+        "pnlColor": GREEN if o.unrealized_pnl >= 0 else RED,
+    } for o in pf.others]
 
     def kind_color(contract: str) -> str:
         return BLUE if contract.startswith("PUT") else GREEN
@@ -424,6 +496,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
             "source": pf.source, "accountId": pf.account_id, "status": pf.status,
             "tpPct": round(TP_TARGET * 100),
             "earlyFloorPct": round(EARLY_FLOOR * 100),
+            "greeksAvailable": pf.greeks_available,
         },
         "kpis": kpis,
         "stratAlloc": strat_alloc,
@@ -431,10 +504,11 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "positions": positions,
         "posCount": len(positions),
         "stratCounts": strat_counts,
+        "others": others,
         "premAccum": {
             "ytd": _fmt_usd(b.premium_ytd),
             "bars": _prem_bars(pf),
-            "monthDelta": f"+${b.premium_month:,.0f}",
+            "monthDelta": _signed(b.premium_month),
             "target": _fmt_usd(pf.premium_target),
         },
         "alerts": alerts,
@@ -442,7 +516,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "events": events,
         "leaps": leaps,
         "holdings": holdings,
-        "equity": _equity(pf),
+        "equity": equity,
         "ledger": ledger,
         "apiRows": API_ROWS,
     }

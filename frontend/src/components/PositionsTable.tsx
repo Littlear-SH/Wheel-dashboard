@@ -173,17 +173,19 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
                       zIndex: 2,
                     }}
                   />
-                  <div
-                    style={{
-                      position: "absolute",
-                      left: p.timeW,
-                      top: -1,
-                      bottom: -1,
-                      width: 2,
-                      background: "var(--gold)",
-                      zIndex: 3,
-                    }}
-                  />
+                  {p.timeW && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: p.timeW,
+                        top: -1,
+                        bottom: -1,
+                        width: 2,
+                        background: "var(--gold)",
+                        zIndex: 3,
+                      }}
+                    />
+                  )}
                   <span
                     className="mono"
                     style={{
