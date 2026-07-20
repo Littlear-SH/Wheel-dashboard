@@ -46,6 +46,8 @@ _OPT_RE = re.compile(
     r"(?P<strike>[\d.]+)\s+(?P<right>PUT|CALL)\b"
 )
 _INDEX_SYMBOLS = {"SPX", "SPXW", "NDX", "RUT", "VIX"}
+# T-bill / box-spread ETFs held as a cash substitute — counted as cash, not lots
+CASH_EQUIVALENTS = {"BOXX", "SGOV", "BIL", "SHV", "USFR", "TFLO"}
 LEAP_DTE = 150  # a long call beyond this is treated as a LEAP (PMCC long leg)
 
 
@@ -121,9 +123,15 @@ def parse_portfolio(
     leaps: list[LeapPosition] = []
     lots: list[ShareLot] = []
     others: list[OtherPosition] = []
+    cash_equiv = 0.0  # BOXX & other T-bill/box ETFs held as a cash substitute
 
     for sym, b in by_sym.items():
         shares = sum(s["qty"] for s in b["stk"])
+
+        # cash-equivalent ETFs -> treated as cash (not a wheel stock lot)
+        if sym in CASH_EQUIVALENTS:
+            cash_equiv += sum(s["mkt"] * s["qty"] for s in b["stk"])
+            continue
 
         # stock lots -> cost-basis holdings (skip dust / fractional trackers)
         for s in b["stk"]:
@@ -198,6 +206,7 @@ def parse_portfolio(
                     others.append(_other(lg, "裸 CALL"))
 
     balances = _balances(raw)
+    balances.boxx = cash_equiv  # BOXX / cash-equivalent ETFs held
     return Portfolio(
         account_id=account_id, source="ibkr", status="OPEN",
         balances=balances, positions=positions, leaps=leaps, lots=lots,
