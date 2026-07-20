@@ -100,8 +100,14 @@ def main() -> None:
     _samp = next(iter(spreads.values()), None) or next(iter(multi.values()), None)
     if _samp:
         print("    样本单腿: " + " | ".join(
-            f"{x.get('side')} {x.get('right')} {x.get('strike'):g} oid={x.get('order_id')}"
+            f"{x.get('side')} {x.get('sec_type')} {x.get('right')} {x.get('strike'):g} oid={x.get('order_id')}"
             for x in _samp[:4]))
+    # raw XML attrs of a couple intraday trades — reveals real field names
+    for a in flex.sample_trade_attrs(xml, set(settings.intraday_symbols), limit=2):
+        keep = {k: a[k] for k in a if k in (
+            "assetCategory", "symbol", "underlyingSymbol", "putCall", "strike",
+            "expiry", "multiplier", "buySell", "quantity", "tradePrice", "ibOrderID")}
+        print(f"    原始成交属性: {keep}")
     print("─────────────────────────────────────────────")
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)

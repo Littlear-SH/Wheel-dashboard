@@ -242,6 +242,20 @@ def diagnose_realized_premium(xml: str) -> dict[str, dict[str, Any]]:
     return out
 
 
+def sample_trade_attrs(xml: str, symbols: set[str], limit: int = 3) -> list[dict[str, str]]:
+    """Raw XML attributes of a few Trade elements for the given underlyings —
+    reveals the real assetCategory / strike / putCall field names."""
+    root = ET.fromstring(xml)
+    out: list[dict[str, str]] = []
+    for el in root.iter("Trade"):
+        us = (el.get("underlyingSymbol") or el.get("symbol") or "").upper()
+        if us in symbols:
+            out.append(dict(el.attrib))
+            if len(out) >= limit:
+                break
+    return out
+
+
 def parse_trades(xml: str) -> list[dict[str, Any]]:
     """Trades -> normalized rows (trades_parse shape) + conid / open-close."""
     root = ET.fromstring(xml)
