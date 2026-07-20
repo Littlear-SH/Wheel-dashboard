@@ -143,14 +143,19 @@ python -m app.refresh_market --yahoo   # reads the snapshot, writes ibkr_market.
 ```
 
 It reads `data/ibkr_snapshot.json`, and for each option underlying fetches spot +
-the ATM implied vol of the nearest position expiry. So a complete daily cron is:
+the ATM implied vol of the nearest position expiry.
+
+### One command: `./refresh.sh`
+
+`./refresh.sh` (repo root) runs both steps — Flex then Yahoo — reading your Flex
+creds from `backend/.env` (`FLEX_TOKEN`, `FLEX_QUERY_ID`). So the whole daily
+update is one line, and the daily cron is just:
 
 ```cron
-# 1) positions / trades / cost / margin  (Flex — token only)
-5 13 * * 1-5   cd ~/Wheel-dashboard/backend && ./.venv/bin/python -m app.refresh_flex
-# 2) greeks spot+IV  (Yahoo — free, no auth)
-7 13 * * 1-5   cd ~/Wheel-dashboard/backend && ./.venv/bin/python -m app.refresh_market --yahoo
+6 13 * * 1-5   cd ~/Wheel-dashboard && ./refresh.sh >> ~/wheel-refresh.log 2>&1
 ```
+
+Keep `./dev.sh` running (or as a service) and the panel stays current on its own.
 
 > **Privacy:** `ibkr_snapshot.json` and `ibkr_trades.json` hold your live
 > brokerage data and are **git-ignored** — never committed. Only

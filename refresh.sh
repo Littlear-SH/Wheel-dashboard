@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# One-command daily data refresh — no gateway, no 2FA, cron-friendly.
+#   1) IBKR Flex  → positions / trades / cost basis / margin / cash
+#   2) Yahoo      → greeks spot + implied vol (Δ / Θ)
+#
+# Put your Flex creds in backend/.env (FLEX_TOKEN, FLEX_QUERY_ID); see
+# backend/.env.example. Then just run ./refresh.sh (or cron it).
+set -uo pipefail
+cd "$(dirname "$0")/backend"
+
+PY=".venv/bin/python"
+[ -x "$PY" ] || PY="python3"
+
+# load creds/config from backend/.env if present
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+
+fail=0
+
+echo "== 1/2 Flex · 持仓 / 成交 / 成本 / 保证金 / 现金 =="
+if [ -n "${FLEX_TOKEN:-}" ] && [ -n "${FLEX_QUERY_ID:-}" ]; then
+  "$PY" -m app.refresh_flex || { echo "  ⚠ Flex 拉取失败"; fail=$((fail + 1)); }
+else
+  echo "  跳过:未设置 FLEX_TOKEN / FLEX_QUERY_ID(见 backend/.env.example)"
+fi
+
+echo "== 2/2 Yahoo · Greeks 现价 + IV =="
+"$PY" -m app.refresh_market --yahoo || {
+  echo "  ⚠ Yahoo 行情拉取失败(需先 pip install yfinance)"
+  fail=$((fail + 1))
+}
+
+echo "---------------------------------------------"
+if [ "$fail" -eq 0 ]; then
+  echo "✅ 刷新完成 · 打开/刷新 http://localhost:5173 查看最新面板"
+else
+  echo "⚠ 完成但有 $fail 步失败(见上方日志)"
+fi
+[ "$fail" -eq 0 ]
