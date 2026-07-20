@@ -262,4 +262,6 @@ def _balances(raw: dict[str, Any]) -> Balances:
         cash=cash, boxx=0.0,
         premium_month=0.0, premium_ytd=0.0,
         buying_power=float(s.get("buying_power") or 0),
+        maintenance_margin=float(s.get("maintenance_margin") or 0),
+        initial_margin=float(s.get("initial_margin") or 0),
     )

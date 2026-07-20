@@ -129,6 +129,8 @@ class Balances:
     premium_month: float
     premium_ytd: float
     buying_power: float = 0.0
+    maintenance_margin: float = 0.0   # broker maintenance margin actually tied up
+    initial_margin: float = 0.0
 
 
 @dataclass

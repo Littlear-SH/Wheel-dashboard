@@ -443,6 +443,23 @@ def _premium_kpi(pf: Portfolio, b: Any) -> dict[str, Any]:
             "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
 
 
+def _margin_kpi(b: Any) -> dict[str, Any]:
+    """维持保证金 KPI — the broker margin actually tied up, and its % of NLV.
+
+    (Distinct from the Wheel card's '全额担保', which is the full cash-secured
+    principal to take assignment: strike × 100 × contracts.)"""
+    if not b.maintenance_margin:
+        return {"label": "维持保证金", "value": "待接入",
+                "sub": "账户摘要含保证金后显示", "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
+    pct = b.maintenance_margin / b.portfolio_value * 100 if b.portfolio_value else 0.0
+    color = RED if pct >= 60 else (GOLD if pct >= 40 else TEXT)
+    sub = f"占净值 {pct:.0f}%"
+    if b.initial_margin:
+        sub += f" · 初始 {_fmt_usd(b.initial_margin)}"
+    return {"label": "维持保证金", "value": _fmt_usd(b.maintenance_margin),
+            "sub": sub, "subColor": color, "color": color, "bg": "#0b0f14"}
+
+
 def _bars_from_values(vals: list[float]) -> list[dict[str, str]]:
     """Turn a list of daily realized-premium values into sparkline bars."""
     vals = vals[-7:]
@@ -574,7 +591,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     cover_pct = round(covered_n / total_leaps * 100) if total_leaps else 0
     strat_alloc = [
         {"name": "Wheel · 现金担保", "sub": f"{wheel_n} 合约 · 短 PUT / 备兑 CALL",
-         "mainLabel": "担保占用", "main": _fmt_usd(wheel_collat),
+         "mainLabel": "全额担保(接货本金)", "main": _fmt_usd(wheel_collat),
          "foot": f"未实现权利金 {_signed(sum((p.entry - p.mark) for p in pf.positions if p.strategy == 'Wheel'))}",
          "color": BLUE, "pct": f"{wheel_pct}%", "pctW": f"{wheel_pct}%",
          "coverLabel": "", "coverW": "0%", "coverColor": BLUE},
@@ -617,6 +634,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         {"label": "可用资金", "value": _fmt_usd(b.cash),
          "sub": f"购买力 {_fmt_usd(b.buying_power)}" if b.buying_power else "现金",
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
+        _margin_kpi(b),
         _premium_kpi(pf, b),
         {"label": "待止盈信号", "value": f"{tp_count} 合约",
          "sub": "见持仓表信号列", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
