@@ -1,7 +1,7 @@
 """FastAPI app — serves the computed Wheel Deck dashboard view model."""
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
@@ -26,15 +26,14 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/dashboard")
-def dashboard(
-    tp: int = Query(default=settings.default_tp, ge=0, le=100,
-                    description="Take-profit target, percent (drives signals)."),
-) -> dict:
-    """Full dashboard view model for the requested take-profit target.
+def dashboard() -> dict:
+    """Full dashboard view model.
 
-    Falls back to the mock portfolio if the live provider is unavailable, so the
-    UI never goes blank; the `meta.source` / `meta.warning` fields say which
-    happened.
+    The take-profit target is fixed at 50% (see metrics.TP_TARGET); positions
+    that captured a lot of premium quickly are surfaced as early-take-profit
+    signals. Falls back to the mock portfolio if the live provider is
+    unavailable, so the UI never goes blank; `meta.source` / `meta.warning`
+    say which happened.
     """
     warning = None
     try:
@@ -46,7 +45,7 @@ def dashboard(
         portfolio = MockProvider().get_portfolio()
         warning = f"IBKR 数据不可用,已回退到演示数据: {exc}"
 
-    data = build_dashboard(portfolio, tp)
+    data = build_dashboard(portfolio)
     if warning:
         data["meta"]["warning"] = warning
     return data

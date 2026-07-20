@@ -4,8 +4,8 @@ export interface Meta {
   source: string;
   accountId: string;
   status: string;
-  tpPct: number;
-  tpPresets: number[];
+  tpPct: number; // fixed take-profit target (50)
+  earlyFloorPct: number; // early-take-profit floor (40)
   warning?: string;
 }
 

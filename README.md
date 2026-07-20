@@ -24,8 +24,12 @@ raw portfolio facts (`domain.Portfolio`), and a single **metrics engine**
 UI renders. Swapping the data source never touches the frontend.
 
 - **Take-profit logic** (signals, annualized yield, early-take-profit stars,
-  21-day and drawdown warnings) is a faithful port of the design's rules and is
-  recomputed for the take-profit target the client requests (`?tp=50|65|75`).
+  21-day and drawdown warnings) lives in `metrics._signal`. The target is
+  **fixed at 50%** (`TP_TARGET`) — higher targets aren't offered, since holding
+  for the last dollars of premium adds a lot of time/gamma risk for little gain.
+  The opposite case is handled explicitly: a position that captured a lot of
+  premium **fast** (≥40% and collected ≥2× as quickly as time elapsed — e.g. 40%
+  in 2 days with 30 days left) is flagged **提前止盈 ★** rather than left to ride.
 - **Two providers**, selected by `WHEELDECK_PROVIDER`:
   - `mock` (default) — the demo portfolio, no broker needed.
   - `ibkr` — live positions/balances from an IBKR Client Portal gateway.
@@ -84,7 +88,7 @@ flags the gaps, so wiring your own blotter is where to refine next.
 | Endpoint | Description |
 | --- | --- |
 | `GET /api/health` | liveness + active provider |
-| `GET /api/dashboard?tp=50` | full dashboard view model for a take-profit target |
+| `GET /api/dashboard` | full dashboard view model (take-profit fixed at 50%) |
 
 ## Roadmap
 

@@ -2,10 +2,9 @@ import type { Meta } from "../types";
 
 interface Props {
   meta: Meta;
-  onTpChange: (v: number) => void;
 }
 
-export default function TopBar({ meta, onTpChange }: Props) {
+export default function TopBar({ meta }: Props) {
   return (
     <div
       style={{
@@ -47,34 +46,32 @@ export default function TopBar({ meta, onTpChange }: Props) {
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            style={{ font: "500 10px 'JetBrains Mono'", color: "var(--mute)" }}
-          >
+        <div
+          style={{ display: "flex", alignItems: "center", gap: 8 }}
+          title={`固定 ${meta.tpPct}% 止盈;短时间已获高收益(≥${meta.earlyFloorPct}% 且效率跑赢时间)则提示提前止盈`}
+        >
+          <span style={{ font: "500 10px 'JetBrains Mono'", color: "var(--mute)" }}>
             止盈线
           </span>
-          <div style={{ display: "flex", gap: 4 }}>
-            {meta.tpPresets.map((v) => {
-              const active = meta.tpPct === v;
-              return (
-                <button
-                  key={v}
-                  onClick={() => onTpChange(v)}
-                  style={{
-                    font: "600 10px 'JetBrains Mono'",
-                    padding: "5px 11px",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                    background: active ? "#12261a" : "#12181f",
-                    color: active ? "var(--green)" : "var(--gray)",
-                    border: `1px solid ${active ? "#1c5a30" : "var(--border)"}`,
-                  }}
-                >
-                  {v}%
-                </button>
-              );
-            })}
-          </div>
+          <span
+            className="mono"
+            style={{
+              font: "600 10px 'JetBrains Mono'",
+              padding: "5px 11px",
+              borderRadius: 6,
+              background: "#12261a",
+              color: "var(--green)",
+              border: "1px solid #1c5a30",
+            }}
+          >
+            固定 {meta.tpPct}%
+          </span>
+          <span
+            className="mono"
+            style={{ fontSize: 9, color: "var(--dim)", letterSpacing: ".03em" }}
+          >
+            · ≥{meta.earlyFloorPct}% 高效则提前止盈 ★
+          </span>
         </div>
         <div
           style={{

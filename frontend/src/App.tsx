@@ -12,15 +12,12 @@ import Ledger from "./components/Ledger";
 import ApiMapping from "./components/ApiMapping";
 
 export default function App() {
-  const [tp, setTp] = useState(50);
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    fetchDashboard(tp)
+    fetchDashboard()
       .then((d) => {
         if (!cancelled) {
           setData(d);
@@ -29,14 +26,11 @@ export default function App() {
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [tp]);
+  }, []);
 
   if (error) {
     return (
@@ -56,7 +50,7 @@ export default function App() {
   return (
     <div className="page">
       <div className="deck">
-        <TopBar meta={data.meta} onTpChange={setTp} />
+        <TopBar meta={data.meta} />
 
         {data.meta.warning && (
           <div
@@ -93,25 +87,6 @@ export default function App() {
         <Ledger ledger={data.ledger} />
         <ApiMapping rows={data.apiRows} />
       </div>
-
-      {loading && (
-        <div
-          className="mono"
-          style={{
-            position: "fixed",
-            bottom: 16,
-            right: 16,
-            fontSize: 10,
-            color: "var(--mute)",
-            background: "var(--panel-2)",
-            border: "1px solid var(--border)",
-            padding: "6px 12px",
-            borderRadius: 6,
-          }}
-        >
-          更新中…
-        </div>
-      )}
     </div>
   );
 }

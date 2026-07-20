@@ -23,61 +23,89 @@ MUTE = "#6b7783"
 TEXT = "#e6edf3"
 SUB = "#c4cdd6"
 
+# ---- take-profit policy -----------------------------------------------------
+# Fixed 50% take-profit — the classic Wheel rule. We deliberately do NOT offer
+# higher targets: holding for the last dollars of premium trades a lot of extra
+# time/gamma risk for little gain. The early-take-profit rule below is what
+# handles the opposite case — a lot of premium captured very fast.
+TP_TARGET = 0.50            # close a short option once 50% of the credit is captured
+EARLY_FLOOR = 0.40          # ...or earlier, from 40% up, if it came in fast
+EARLY_VELOCITY = 2.0        # "fast" = captured profit ≥ 2× as quickly as time elapsed
+
 
 def _fmt_usd(n: float) -> str:
     """$1,234 with thousands separators, matching toLocaleString('en-US')."""
     return "$" + f"{round(n):,}"
 
 
-def _signal(cap: float, held: int, total_dte: int, tp: float) -> dict[str, Any]:
-    """Take-profit signal for a short option. Port of design `signal()`."""
-    tp_pct = round(tp * 100)
-    near = tp - 0.10
-    vel = cap / (held / total_dte) if cap > 0 and held > 0 else 0.0
+def _signal(cap: float, held: int, total_dte: int) -> dict[str, Any]:
+    """Take-profit signal for a short option, against a fixed 50% target.
+
+    Priority (first match wins):
+      1. underwater            -> monitor
+      2. captured fast         -> take profit EARLY (the ">=40% & came in fast"
+                                  case, e.g. 40% in 2 days with 30 DTE left).
+                                  This is checked before the plain 50% target so
+                                  an efficient winner is flagged as ★, not merely
+                                  "on target".
+      3. reached 50%           -> take profit (★ if it was also quick, <=7 days)
+      4. held >= 21 days       -> close (time decay has slowed regardless)
+      5. approaching (>=40%)    -> watch
+      6. otherwise             -> hold
+    """
+    tp_pct = round(TP_TARGET * 100)
+    time_frac = held / total_dte if total_dte else 0.0
+    # efficiency: profit captured relative to time spent. >1 means you're
+    # collecting premium faster than the clock is running.
+    vel = cap / time_frac if cap > 0 and time_frac > 0 else 0.0
+    fast = cap >= EARLY_FLOOR and vel >= EARLY_VELOCITY
 
     if cap < 0:
         return dict(sigLabel="监控 ▼", sigBg="#2a1416", sigTxt=RED, sigBd="#4a1d20",
                     tp=False, accent=RED, reason="期权浮亏 · 标的逼近行权价")
-    if cap >= tp:
-        if held <= 7:
+    # 2. fast winner — take profit early even before the 50% target
+    if fast and cap < TP_TARGET:
+        return dict(sigLabel="提前止盈 ★", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c5a30",
+                    tp=True, accent=GREEN,
+                    reason=f"{held} 天已收 {cap * 100:.0f}% · 效率 {vel:.1f}× · 时间价值大头已到手,建议提前止盈")
+    # 3. reached the 50% target
+    if cap >= TP_TARGET:
+        if held <= 7 or fast:
             return dict(sigLabel="提前止盈 ★", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c5a30",
                         tp=True, accent=GREEN,
                         reason=f"已达 {tp_pct}% 且仅持有 {held} 天 · 效率极高")
         return dict(sigLabel="达标 · 可止盈", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c3a26",
                     tp=True, accent=GREEN, reason=f"已达 {tp_pct}% 止盈目标")
+    # 4. 21-day rule
     if held >= 21:
         return dict(sigLabel=f"已{held}天 · 建议平", sigBg="#241d10", sigTxt=GOLD, sigBd="#3a2f18",
                     tp=True, accent=GOLD, reason="持有超 21 天 · 时间价值衰减放缓")
-    if cap >= near and vel >= 2:
-        return dict(sigLabel="提前止盈 ★", sigBg="#12261a", sigTxt=GREEN, sigBd="#1c5a30",
-                    tp=True, accent=GREEN,
-                    reason=f"{held} 天已收 {cap * 100:.0f}% · 跑赢时间 {vel:.1f}×")
-    if cap >= near:
+    # 5. approaching the target
+    if cap >= EARLY_FLOOR:
         return dict(sigLabel="接近目标", sigBg="#0f2320", sigTxt=TEAL, sigBd="#1a3a35",
                     tp=False, accent=TEAL, reason=f"接近 {tp_pct}% · 继续观察")
     return dict(sigLabel="持有", sigBg="#12181f", sigTxt=GRAY, sigBd="#1c242e",
                 tp=False, accent=GRAY, reason="")
 
 
-def _cap_color(cap: float, tp: float, near: float) -> str:
+def _cap_color(cap: float) -> str:
     if cap < 0:
         return RED
-    if cap >= tp:
+    if cap >= TP_TARGET:
         return "#1f5a30"
-    if cap >= near:
+    if cap >= EARLY_FLOOR:
         return "#1a4a44"
     return "#22384a"
 
 
-def _positions(pf: Portfolio, tp: float) -> list[dict[str, Any]]:
-    near = tp - 0.10
+def _positions(pf: Portfolio) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for p in pf.positions:
         captured = p.entry - p.mark
         cap = captured / p.entry if p.entry else 0.0
         ann = (captured / p.collateral) * (365 / p.held) if p.collateral and p.held else 0.0
         dte_left = p.total_dte - p.held
-        sig = _signal(cap, p.held, p.total_dte, tp)
+        sig = _signal(cap, p.held, p.total_dte)
         ev = pf.events.get(p.ticker)
 
         has_event, ev_label = False, ""
@@ -105,10 +133,10 @@ def _positions(pf: Portfolio, tp: float) -> list[dict[str, Any]]:
             "kindColor": BLUE if p.kind == "PUT" else GREEN,
             "contractText": f"{p.kind} ${p.strike:g}",
             "capW": f"{max(0.0, min(1.0, cap)) * 100:.4g}%",
-            "capColor": _cap_color(cap, tp, near),
+            "capColor": _cap_color(cap),
             "capText": f"{cap * 100:.0f}%",
             "capTextColor": RED if cap < 0 else TEXT,
-            "tpLineW": f"{round(tp * 100)}%",
+            "tpLineW": f"{round(TP_TARGET * 100)}%",
             "timeW": f"{p.held / p.total_dte * 100:.4g}%",
             "collectedText": f"+${captured:g}" if captured >= 0 else f"-${abs(captured):g}",
             "collectedColor": GREEN if captured >= 0 else RED,
@@ -119,7 +147,7 @@ def _positions(pf: Portfolio, tp: float) -> list[dict[str, Any]]:
             "sigLabel": sig["sigLabel"], "sigBg": sig["sigBg"],
             "sigTxt": sig["sigTxt"], "sigBd": sig["sigBd"],
             "annText": f"{ann * 100:.0f}%",
-            "annColor": GREEN if cap >= near else SUB,
+            "annColor": GREEN if cap >= EARLY_FLOOR else SUB,
             "deltaText": f"Δ {p.delta:.2f}",
             # carried for alerts / events
             "_tp": sig["tp"], "_accent": sig["accent"], "_reason": sig["reason"],
@@ -128,8 +156,7 @@ def _positions(pf: Portfolio, tp: float) -> list[dict[str, Any]]:
     return out
 
 
-def _leaps(pf: Portfolio, tp: float) -> list[dict[str, Any]]:
-    near = tp - 0.10
+def _leaps(pf: Portfolio) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     # covered (PMCC) first, then uncovered — matches design ordering
     ordered = [l for l in pf.leaps if l.covered] + [l for l in pf.leaps if not l.covered]
@@ -169,9 +196,9 @@ def _leaps(pf: Portfolio, tp: float) -> list[dict[str, Any]]:
             net_debit = o.cost - o.short_entry
             be = o.strike + net_debit / 100
             safe = (o.short_strike or 0) > be
-            if sh_cap >= tp:
+            if sh_cap >= TP_TARGET:
                 sig = ("短腿可止盈", "#12261a", GREEN, "#1c3a26")
-            elif sh_cap >= near:
+            elif sh_cap >= EARLY_FLOOR:
                 sig = ("接近", "#0f2320", TEAL, "#1a3a35")
             else:
                 sig = ("持有", "#12181f", GRAY, "#1c242e")
@@ -316,13 +343,14 @@ API_ROWS = [
 ]
 
 
-def build_dashboard(pf: Portfolio, tp_pct: int) -> dict[str, Any]:
-    """Assemble the full view model for a given take-profit target (percent)."""
-    tp = tp_pct / 100
+def build_dashboard(pf: Portfolio) -> dict[str, Any]:
+    """Assemble the full view model. The take-profit target is fixed at 50%
+    (see TP_TARGET); efficient winners are surfaced early via the velocity
+    rule in _signal()."""
     b = pf.balances
 
-    positions = _positions(pf, tp)
-    leaps = _leaps(pf, tp)
+    positions = _positions(pf)
+    leaps = _leaps(pf)
     holdings = _holdings(pf)
     events = _events(pf, positions)
 
@@ -394,7 +422,8 @@ def build_dashboard(pf: Portfolio, tp_pct: int) -> dict[str, Any]:
     return {
         "meta": {
             "source": pf.source, "accountId": pf.account_id, "status": pf.status,
-            "tpPct": tp_pct, "tpPresets": [50, 65, 75],
+            "tpPct": round(TP_TARGET * 100),
+            "earlyFloorPct": round(EARLY_FLOOR * 100),
         },
         "kpis": kpis,
         "stratAlloc": strat_alloc,
