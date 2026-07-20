@@ -117,6 +117,7 @@ def _norm_position(el: ET.Element) -> Optional[dict[str, Any]]:
     mark = _f(el, "markPrice")
     upnl = _f(el, "fifoPnlUnrealized", "unrealizedPnl")
     conid = el.get("conid") or el.get("conID") or ""
+    mult = _f(el, "multiplier") or 1.0
     if asset in ("STK", "ETF", "FUND"):
         sym = el.get("symbol") or el.get("underlyingSymbol") or "?"
         desc, ac = sym, "STK"
@@ -132,13 +133,17 @@ def _norm_position(el: ET.Element) -> Optional[dict[str, Any]]:
                 break
         exch = el.get("listingExchange") or el.get("exchange") or "SMART"
         desc, ac = f"{sym} {exp} {strike:g} {right} @{exch}", "OPT"
+    elif asset == "FUT":
+        # futures (ES/MES/NQ…): underlying ticker keeps them with the deck's set
+        sym = el.get("underlyingSymbol") or el.get("symbol") or "?"
+        desc, ac = sym, "FUT"
     else:
-        return None  # skip FUT/CASH/etc. — not part of the wheel view
+        return None  # skip CASH/BOND/etc. — not part of either deck
     return {
         "contract_description": desc, "position": qty,
         "average_price": cost, "market_price": mark,
         "unrealized_pnl": upnl, "daily_pnl": 0.0, "asset_class": ac,
-        "conid": conid,
+        "conid": conid, "multiplier": mult,
     }
 
 
@@ -251,6 +256,9 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
         if asset in ("OPT", "FOP"):
             symbol = el.get("underlyingSymbol") or el.get("symbol") or "?"
             right = "PUT" if (el.get("putCall") or el.get("put/Call") or "").upper().startswith("P") else "CALL"
+        elif asset == "FUT":
+            symbol = el.get("underlyingSymbol") or el.get("symbol") or "?"
+            right = ""
         else:
             symbol = el.get("symbol") or el.get("underlyingSymbol") or "?"
             right = ""

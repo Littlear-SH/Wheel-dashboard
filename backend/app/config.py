@@ -49,7 +49,8 @@ class Settings:
     # separate Intraday deck instead. Override with a comma list.
     intraday_symbols: frozenset = frozenset(
         s for s in (os.getenv("WHEELDECK_INTRADAY_SYMBOLS")
-                    or "SPX,SPXW,SPY,QQQ,IWM,DIA,NDX,RUT,VIX").upper().replace(" ", "").split(",")
+                    or "SPX,SPXW,SPY,QQQ,IWM,DIA,NDX,RUT,VIX,"
+                      "ES,MES,NQ,MNQ,RTY,M2K,YM,MYM").upper().replace(" ", "").split(",")
         if s)
 
 

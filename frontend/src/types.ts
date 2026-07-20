@@ -212,12 +212,29 @@ export interface Distribution {
   bars: DistBar[];
 }
 
-export interface IntradayOpen {
+export interface IntradaySpread {
   t: string;
-  detail: string;
+  label: string;
+  legs: string;
+  dteText: string;
   mvText: string;
   upnlText: string;
   upnlColor: string;
+}
+
+export interface IntradayStat {
+  label: string;
+  value: string;
+  sub: string;
+  color: string;
+}
+
+export interface IntradayBar {
+  label?: string;
+  date?: string;
+  text: string;
+  h: string;
+  color: string;
 }
 
 export interface IntradayBySymbol {
@@ -225,13 +242,6 @@ export interface IntradayBySymbol {
   realizedText: string;
   realizedColor: string;
   trades: string;
-}
-
-export interface IntradayDaily {
-  date: string;
-  text: string;
-  h: string;
-  color: string;
 }
 
 export interface IntradayLedgerRow {
@@ -254,9 +264,11 @@ export interface IntradayDeck {
     warning?: string;
   };
   kpis: Kpi[];
-  openPositions: IntradayOpen[];
+  stats: IntradayStat[];
+  openSpreads: IntradaySpread[];
   bySymbol: IntradayBySymbol[];
-  daily: IntradayDaily[];
+  daily: IntradayBar[];
+  hourly: IntradayBar[];
   ledger: IntradayLedgerRow[];
   hasData: boolean;
 }

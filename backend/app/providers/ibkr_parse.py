@@ -73,6 +73,11 @@ def _parse_leg(row: dict[str, Any], today: dt.date) -> dict[str, Any]:
         return {"kind": "STK", "sym": desc.strip().split()[0], "qty": qty,
                 "avg": avg, "mkt": mkt, "upnl": upnl, "dpnl": dpnl, "desc": desc}
 
+    if asset == "FUT":
+        return {"kind": "FUT", "sym": desc.strip().split()[0], "qty": qty,
+                "avg": avg, "mkt": mkt, "upnl": upnl, "dpnl": dpnl, "desc": desc,
+                "mult": float(row.get("multiplier") or 1) or 1}
+
     m = _OPT_RE.match(desc)
     if not m:
         return {"kind": "UNKNOWN", "sym": desc.split()[0] if desc else "?",
@@ -107,11 +112,13 @@ def parse_portfolio(
 
     by_sym: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(
         lambda: {"stk": [], "put_s": [], "put_l": [], "call_s": [], "call_l": [],
-                 "index": [], "unknown": []})
+                 "index": [], "unknown": [], "fut": []})
     for lg in legs:
         b = by_sym[lg["sym"]]
         if lg["kind"] == "STK":
             b["stk"].append(lg)
+        elif lg["kind"] == "FUT":
+            b["fut"].append(lg)
         elif lg["kind"] == "UNKNOWN":
             b["unknown"].append(lg)
         elif lg.get("is_index"):
@@ -131,9 +138,9 @@ def parse_portfolio(
     for sym, b in by_sym.items():
         shares = sum(s["qty"] for s in b["stk"])
 
-        # intraday / hedge instruments (SPX/SPY/QQQ…) -> Intraday deck, never Wheel
+        # intraday / hedge instruments (SPX/SPY/QQQ, ES/MES…) -> Intraday deck
         if sym in settings.intraday_symbols:
-            for lg in (b["stk"] + b["put_s"] + b["put_l"] + b["call_s"]
+            for lg in (b["stk"] + b["fut"] + b["put_s"] + b["put_l"] + b["call_s"]
                        + b["call_l"] + b["index"] + b["unknown"]):
                 intraday.append(_intraday_leg(lg))
             continue
@@ -227,17 +234,24 @@ def parse_portfolio(
 
 def _intraday_leg(lg: dict[str, Any]) -> IntradayLeg:
     """One raw leg on an intraday/hedge instrument -> IntradayLeg."""
-    is_opt = lg["kind"] == "OPT"
+    kind = lg["kind"] if lg["kind"] in ("OPT", "STK", "FUT") else "OPT"
+    is_opt = kind == "OPT"
     side = "空" if lg["qty"] < 0 else "多"
     if is_opt:
         detail = f"{side} {int(abs(lg['qty']))}× {lg['right']} ${lg['strike']:g} · {lg['dte']}d"
         mv = lg["mkt"] * 100 * lg["qty"]
+    elif kind == "FUT":
+        detail = f"{side} {abs(lg['qty']):g} 手期货"
+        mv = lg["mkt"] * lg.get("mult", 1) * lg["qty"]
     else:
         detail = f"{side} {abs(lg['qty']):g} 股"
         mv = lg["mkt"] * lg["qty"]
     return IntradayLeg(
         ticker=lg["sym"], detail=detail, qty=lg["qty"],
-        mark=mv, unrealized_pnl=lg["upnl"], is_option=is_opt,
+        mark=mv, unrealized_pnl=lg["upnl"], is_option=is_opt, kind=kind,
+        right=lg.get("right", "") if is_opt else "",
+        strike=lg.get("strike", 0.0) if is_opt else 0.0,
+        dte=lg.get("dte", 0) if kind in ("OPT", "FUT") else 0,
     )
 
 

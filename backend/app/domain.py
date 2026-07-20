@@ -121,9 +121,9 @@ class OtherPosition:
 
 @dataclass
 class IntradayLeg:
-    """An open position on an intraday / hedge instrument (SPX, SPY, QQQ, …).
-
-    Kept out of the wheel classification and surfaced on the Intraday deck.
+    """An open position on an intraday / hedge instrument (SPX, SPY, QQQ,
+    ES/MES futures, …). Kept out of the wheel classification and surfaced on
+    the Intraday deck, where option legs are grouped into spreads by expiry.
     """
     ticker: str
     detail: str            # human leg description
@@ -131,6 +131,10 @@ class IntradayLeg:
     mark: float            # total current market value, dollars
     unrealized_pnl: float
     is_option: bool = True
+    kind: str = "OPT"      # OPT | STK | FUT
+    right: str = ""        # PUT | CALL (options)
+    strike: float = 0.0
+    dte: int = 0           # days to expiry (options/futures)
 
 
 @dataclass
