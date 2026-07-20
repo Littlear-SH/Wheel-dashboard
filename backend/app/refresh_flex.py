@@ -94,7 +94,8 @@ def main() -> None:
     # older closed premium, making cumulative 收租 too low. So merge into the
     # existing file, de-duplicating by trade id (or a composite fallback).
     _KEYS = ("symbol", "sec_type", "right", "side", "size", "price",
-             "net_amount", "realized_pnl", "commission", "trade_time", "trade_id")
+             "net_amount", "realized_pnl", "commission", "trade_time", "trade_id",
+             "open_close")
 
     def _key(t: dict) -> str:
         return t.get("trade_id") or "|".join(str(t.get(k, "")) for k in

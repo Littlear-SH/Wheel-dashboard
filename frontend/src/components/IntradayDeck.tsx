@@ -1,5 +1,7 @@
+import { useState } from "react";
 import type {
   IntradayDeck as IntradayData,
+  IntradayDay,
   IntradayStat,
   DailyChart,
   CumulativeCurve,
@@ -7,7 +9,90 @@ import type {
 } from "../types";
 import { KpiStrip } from "./Strips";
 
-const LEDGER_COLS = "70px 74px 60px 128px 1fr";
+const FILL_COLS = "58px 80px 52px 60px 120px 1fr";
+
+function DayLog({ days }: { days: IntradayDay[] }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  return (
+    <div style={{ maxHeight: 480, overflowY: "auto" }}>
+      {days.map((d) => {
+        const isOpen = open[d.date];
+        return (
+          <div key={d.date} style={{ borderBottom: "1px solid var(--line-2)" }}>
+            <button
+              onClick={() => setOpen((o) => ({ ...o, [d.date]: !o[d.date] }))}
+              style={{
+                width: "100%",
+                display: "grid",
+                gridTemplateColumns: "18px 76px 1fr 90px 96px",
+                alignItems: "center",
+                gap: 8,
+                padding: "11px 20px",
+                background: isOpen ? "#0f151c" : "transparent",
+                border: "none",
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>{isOpen ? "▾" : "▸"}</span>
+              <span style={{ font: "700 13px 'Space Grotesk'" }}>{d.date}</span>
+              <span className="mono" style={{ fontSize: 10, color: "var(--mute)" }}>
+                {d.nFills} 笔 · 平仓 {d.nClose} · {d.winText}
+              </span>
+              <span className="mono" style={{ fontSize: 9, color: "var(--dim)", textAlign: "right" }}>当日已实现</span>
+              <span className="mono" style={{ fontSize: 13, fontWeight: 600, textAlign: "right", color: d.realizedColor }}>
+                {d.realizedText}
+              </span>
+            </button>
+
+            {isOpen && (
+              <div style={{ background: "#0b0f14", padding: "4px 0 8px" }}>
+                <div
+                  className="mono"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: FILL_COLS,
+                    padding: "6px 20px",
+                    fontSize: 8.5,
+                    color: "var(--dim)",
+                    textTransform: "uppercase",
+                    letterSpacing: ".04em",
+                  }}
+                >
+                  <span>时间</span>
+                  <span>标的</span>
+                  <span>开/平</span>
+                  <span>方向</span>
+                  <span>数量 @ 价格</span>
+                  <span style={{ textAlign: "right" }}>已实现</span>
+                </div>
+                {d.legs.map((f, i) => (
+                  <div
+                    key={i}
+                    style={{ display: "grid", gridTemplateColumns: FILL_COLS, padding: "6px 20px", alignItems: "center" }}
+                  >
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{f.time}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--sub)" }}>
+                      {f.t}
+                      {f.right ? <span style={{ color: "var(--dim)", marginLeft: 3 }}>{f.right}</span> : null}
+                    </span>
+                    <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: f.actionColor }}>{f.action}</span>
+                    <span className="mono" style={{ fontSize: 10, color: f.side === "BUY" ? "var(--green)" : "var(--red)" }}>{f.side}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{f.sizePrice}</span>
+                    <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, textAlign: "right", color: f.realizedColor }}>
+                      {f.realizedText}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {days.length === 0 && <div className="mono" style={{ padding: "16px 20px", fontSize: 11, color: "var(--mute)" }}>暂无日内成交</div>}
+    </div>
+  );
+}
 
 function CumulativePanel({ cum }: { cum: CumulativeCurve }) {
   return (
@@ -241,62 +326,14 @@ export default function IntradayDeck({ data }: { data: IntradayData }) {
             </div>
           </div>
 
-          {/* recent intraday trade log */}
-          <div style={{ borderTop: "1px solid var(--line)", padding: "14px 20px 6px" }}>
+          {/* trade log — per-day summary, click a day to review its fills */}
+          <div style={{ borderTop: "1px solid var(--line)", padding: "14px 20px 8px" }}>
             <span style={{ font: "600 12px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
-              日内成交流水{" "}
-              <span className="mono" style={{ color: "var(--dim)", fontWeight: 400 }}>· 最近 {data.ledger.length} 笔</span>
+              日内复盘 · 按天{" "}
+              <span className="mono" style={{ color: "var(--dim)", fontWeight: 400 }}>· 点击展开当日明细</span>
             </span>
           </div>
-          <div className="xscroll">
-            <div style={{ minWidth: 460 }}>
-              <div
-                className="mono"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: LEDGER_COLS,
-                  padding: "0 20px 8px",
-                  fontSize: 9,
-                  color: "var(--dim)",
-                  letterSpacing: ".04em",
-                  textTransform: "uppercase",
-                  borderBottom: "1px solid var(--line)",
-                }}
-              >
-                <span>日期</span>
-                <span>标的</span>
-                <span>方向</span>
-                <span>数量 @ 价格</span>
-                <span style={{ textAlign: "right" }}>已实现</span>
-              </div>
-              <div style={{ maxHeight: 420, overflowY: "auto" }}>
-                {data.ledger.map((r, i) => (
-                  <div
-                    key={`${r.date}-${r.t}-${i}`}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: LEDGER_COLS,
-                      padding: "9px 20px",
-                      borderBottom: "1px solid var(--line-2)",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{r.date}</span>
-                    <span style={{ font: "700 11px 'Space Grotesk'" }}>
-                      {r.t}
-                      {r.right ? <span className="mono" style={{ fontSize: 8.5, color: "var(--dim)", marginLeft: 4 }}>{r.right}</span> : null}
-                    </span>
-                    <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: r.sideColor }}>{r.side}</span>
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--sub)" }}>{r.sizePrice}</span>
-                    <span className="mono" style={{ fontSize: 11, textAlign: "right", fontWeight: 600, color: r.realizedColor }}>{r.realizedText}</span>
-                  </div>
-                ))}
-                {data.ledger.length === 0 && (
-                  <div className="mono" style={{ padding: "16px 20px", fontSize: 11, color: "var(--mute)" }}>暂无日内成交</div>
-                )}
-              </div>
-            </div>
-          </div>
+          <DayLog days={data.days} />
         </div>
 
         {/* right rail */}

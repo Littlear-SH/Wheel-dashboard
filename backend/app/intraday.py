@@ -163,19 +163,8 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     # high-water-mark profit sweep plan (move a % of profit above the baseline)
     sweep = sweep_plan(sum(rps))
 
-    # recent trade log (most recent first)
-    log = sorted(trades, key=lambda t: t.get("trade_time") or "", reverse=True)[:80]
-    ledger = [{
-        "date": _date(t.get("trade_time", ""))[5:],
-        "t": t.get("symbol", "?"),
-        "right": (t.get("right") or ""),
-        "side": t.get("side", ""),
-        "sideColor": GREEN if t.get("side") == "BUY" else RED,
-        "sizePrice": f"{abs(float(t.get('size') or 0)):g} @ ${float(t.get('price') or 0):g}",
-        "realizedText": (_signed(float(t.get("realized_pnl") or 0))
-                         if float(t.get("realized_pnl") or 0) != 0 else "—"),
-        "realizedColor": _pnl_color(float(t.get("realized_pnl") or 0)),
-    } for t in log]
+    # trade log grouped by day (summary + expandable executions) for review
+    days = _daily_log(trades)
 
     return {
         "meta": {
@@ -189,9 +178,55 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
         "daily": daily,
         "cumulative": cumulative,
         "sweep": sweep,
-        "ledger": ledger,
+        "days": days,
         "hasData": bool(trades or pf.intraday),
     }
+
+
+def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group executions by day: a per-day summary that expands into each
+    fill (time · symbol · 开/平 · size@price · realized) for intraday review."""
+    by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for t in trades:
+        by_day[_date(t.get("trade_time", ""))].append(t)
+
+    days: list[dict[str, Any]] = []
+    for d in sorted(by_day, reverse=True)[:60]:
+        fills = sorted(by_day[d], key=lambda t: t.get("trade_time") or "")
+        legs = []
+        day_realized = 0.0
+        n_close = wins = 0
+        for t in fills:
+            rp = float(t.get("realized_pnl") or 0)
+            oc = (t.get("open_close") or "").upper()
+            is_close = oc.startswith("C") if oc else (rp != 0)
+            if is_close:
+                n_close += 1
+                day_realized += rp
+                if rp > 0:
+                    wins += 1
+            tm = t.get("trade_time", "")
+            legs.append({
+                "time": tm[11:16] if len(tm) >= 16 else "",
+                "t": t.get("symbol", "?"),
+                "right": (t.get("right") or ""),
+                "action": ("平" if is_close else "开"),
+                "actionColor": (GOLD if is_close else BLUE),
+                "side": t.get("side", ""),
+                "sizePrice": f"{abs(float(t.get('size') or 0)):g} @ ${float(t.get('price') or 0):g}",
+                "realizedText": (_signed(rp) if is_close else "—"),
+                "realizedColor": _pnl_color(rp),
+            })
+        days.append({
+            "date": d[5:],
+            "nFills": len(fills),
+            "nClose": n_close,
+            "winText": (f"{wins}/{n_close} 盈" if n_close else "—"),
+            "realizedText": _signed(day_realized),
+            "realizedColor": _pnl_color(day_realized),
+            "legs": legs,
+        })
+    return days
 
 
 def _daily_chart(day_rows: list[tuple[str, float]]) -> dict[str, Any]:

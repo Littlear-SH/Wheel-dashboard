@@ -283,15 +283,26 @@ export interface IntradayBySymbol {
   trades: string;
 }
 
-export interface IntradayLedgerRow {
-  date: string;
+export interface IntradayFill {
+  time: string;
   t: string;
   right: string;
+  action: string;
+  actionColor: string;
   side: string;
-  sideColor: string;
   sizePrice: string;
   realizedText: string;
   realizedColor: string;
+}
+
+export interface IntradayDay {
+  date: string;
+  nFills: number;
+  nClose: number;
+  winText: string;
+  realizedText: string;
+  realizedColor: string;
+  legs: IntradayFill[];
 }
 
 export interface IntradayDeck {
@@ -309,7 +320,7 @@ export interface IntradayDeck {
   daily: DailyChart;
   cumulative: CumulativeCurve;
   sweep: Sweep;
-  ledger: IntradayLedgerRow[];
+  days: IntradayDay[];
   hasData: boolean;
 }
 
