@@ -7,7 +7,6 @@ import PositionsTable from "./components/PositionsTable";
 import RightRail from "./components/RightRail";
 import LeapTable from "./components/LeapTable";
 import CostBasisTable from "./components/CostBasisTable";
-import Ledger from "./components/Ledger";
 import ApiMapping from "./components/ApiMapping";
 
 export default function App() {
@@ -72,17 +71,19 @@ export default function App() {
         <HealthStrip items={data.health} />
 
         <div className="deck-body">
-          <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />
+          <div className="deck-main">
+            <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />
+            <LeapTable leaps={data.leaps} />
+            <CostBasisTable holdings={data.holdings} />
+          </div>
           <RightRail
             premAccum={data.premAccum}
             distributions={data.distributions}
             equity={data.equity}
+            ledger={data.ledger}
           />
         </div>
 
-        <LeapTable leaps={data.leaps} />
-        <CostBasisTable holdings={data.holdings} />
-        <Ledger ledger={data.ledger} />
         <ApiMapping rows={data.apiRows} />
       </div>
     </div>

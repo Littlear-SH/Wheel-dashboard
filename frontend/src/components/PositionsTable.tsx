@@ -37,7 +37,7 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
   };
 
   return (
-    <div style={{ borderRight: "1px solid var(--line)" }}>
+    <div>
       <div
         style={{
           display: "flex",
@@ -243,7 +243,6 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
 
               <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
                 <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: p.dteColor }}>{p.dteLeftText}</span>
-                <span className="mono" style={{ fontSize: 9.5, color: "var(--mute)" }}>{p.timeText}</span>
               </div>
 
               <div style={{ display: "flex", justifyContent: "center" }}>

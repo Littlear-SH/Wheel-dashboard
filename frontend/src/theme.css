@@ -72,15 +72,25 @@ button {
   color: var(--red);
 }
 
-/* main body: positions table + right rail */
+/* main body: left column (positions + leap + cost basis) | right rail */
 .deck-body {
   display: grid;
   grid-template-columns: 1fr 300px;
 }
 
+/* left column stacks the positions table, LEAP table and cost-basis table so
+   they all share the same width; the divider to the right rail lives here. */
+.deck-main {
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+
 @media (max-width: 900px) {
   .deck-body {
     grid-template-columns: 1fr;
+  }
+  .deck-main {
+    border-right: none;
   }
 }
 

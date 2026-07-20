@@ -1,13 +1,15 @@
-import type { Distribution, Equity, PremAccum } from "../types";
+import type { Distribution, Equity, LedgerRow, PremAccum } from "../types";
 import EquityCurve from "./EquityCurve";
+import Ledger from "./Ledger";
 
 interface Props {
   premAccum: PremAccum;
   distributions: Distribution[];
   equity: Equity;
+  ledger: LedgerRow[];
 }
 
-export default function RightRail({ premAccum, distributions, equity }: Props) {
+export default function RightRail({ premAccum, distributions, equity, ledger }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* premium accumulation */}
@@ -64,6 +66,9 @@ export default function RightRail({ premAccum, distributions, equity }: Props) {
           </div>
         </div>
       ))}
+
+      {/* realized premium by symbol — moved under the distribution charts */}
+      <Ledger ledger={ledger} />
     </div>
   );
 }

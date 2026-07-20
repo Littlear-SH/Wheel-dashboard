@@ -80,16 +80,30 @@ def main() -> None:
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
 
+    balances: dict[str, float] = {"unrealized_pnl": total_upnl}
+    # optional manual margin (Flex EOD has no live maintenance margin)
+    if settings.flex_maint_margin:
+        balances["maintenance_margin"] = settings.flex_maint_margin
+    if settings.flex_init_margin:
+        balances["initial_margin"] = settings.flex_init_margin
+
     snapshot = {
         "captured_at": args.date, "account_id": args.account,
         "summary": nav,
-        "balances": {"unrealized_pnl": total_upnl},
+        "balances": balances,
         "positions": positions,
     }
     (out / "ibkr_snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False))
 
+    # a human date-range for the realized-premium window (instead of "Flex")
+    tdates = sorted(d for d in ((t.get("trade_time") or "")[:10] for t in trades) if d)
+    if args.period == "Flex" and tdates:
+        period = f"{tdates[0][5:]}~{tdates[-1][5:]}" if tdates[0] != tdates[-1] else tdates[-1][5:]
+    else:
+        period = args.period
+
     trades_out = {
-        "period": args.period, "captured_at": args.date,
+        "period": period, "captured_at": args.date,
         "trades": [{k: t[k] for k in ("symbol", "sec_type", "right", "side", "size",
                                       "price", "net_amount", "realized_pnl",
                                       "commission", "trade_time")}

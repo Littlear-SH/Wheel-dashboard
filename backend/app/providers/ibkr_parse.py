@@ -264,13 +264,18 @@ def _balances(raw: dict[str, Any]) -> Balances:
     equity = float(s.get("net_liquidation") or 0)
     upnl = float(bal.get("unrealized_pnl") or 0)
     cash = float(s.get("total_cash_value") or 0)
+
+    def _either(key: str) -> float:
+        # margin can arrive via summary (gateway) or balances (Flex manual override)
+        return float(s.get(key) or bal.get(key) or 0)
+
     return Balances(
         portfolio_value=equity,
         unrealized_pnl=upnl,
         unrealized_pnl_pct=(upnl / equity * 100) if equity else 0.0,
         cash=cash, boxx=0.0,
         premium_month=0.0, premium_ytd=0.0,
-        buying_power=float(s.get("buying_power") or 0),
-        maintenance_margin=float(s.get("maintenance_margin") or 0),
-        initial_margin=float(s.get("initial_margin") or 0),
+        buying_power=_either("buying_power"),
+        maintenance_margin=_either("maintenance_margin"),
+        initial_margin=_either("initial_margin"),
     )
