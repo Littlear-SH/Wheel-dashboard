@@ -142,29 +142,9 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
         sig = _signal(cap, p.held, p.total_dte, dte_left)
         ev = pf.events.get(p.ticker)
 
-        # ---- efficiency reference (unit-time premium) ----
-        approx = "~" if p.held_approx else ""
-        if p.held and p.held > 0:
-            per_day = captured / p.held
-            per_day_text = f"{approx}{_signed(per_day)}/天"
-            per_day_label = "日均已收(约)" if p.held_approx else "日均已收"
-            per_day_color = GREEN if per_day >= 0 else RED
-            vel_disp = cap / (p.held / p.total_dte) if (p.total_dte and cap > 0) else 0.0
-            eff_text = f"{approx}{vel_disp:.1f}×"
-            eff_color = GREEN if vel_disp >= EARLY_VELOCITY else (TEAL if vel_disp >= 1 else GRAY)
-        else:
-            # live snapshot: today's P&L is the best unit-time datum available
-            per_day_text = f"今日 {_signed(p.daily_pnl)}"
-            per_day_label = "今日盈亏"
-            per_day_color = GREEN if p.daily_pnl >= 0 else RED
-            if cap >= EARLY_FLOOR and dte_left is not None and dte_left >= EARLY_DTE_REMAIN:
-                eff_text, eff_color = "高效 ★", GREEN
-            elif cap >= EARLY_FLOOR:
-                eff_text, eff_color = "尚可", TEAL
-            elif cap > 0:
-                eff_text, eff_color = "偏慢", GRAY
-            else:
-                eff_text, eff_color = "浮亏", RED
+        # per-leg theta ($/day) — shown alongside delta in the table
+        theta_text = (f"Θ {_signed(p.theta)}/d" if p.theta is not None else "Θ —")
+        theta_color = (GREEN if (p.theta or 0) >= 0 else RED) if p.theta is not None else GRAY
 
         has_event, ev_label = False, ""
         ev_color, ev_bg, ev_bd = GRAY, "#12181f", "#1c242e"
@@ -212,14 +192,14 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
             "annText": (f"{ann * 100:.0f}%" if ann is not None else "—"),
             "annColor": GREEN if cap >= EARLY_FLOOR else SUB,
             "deltaText": (f"Δ {p.delta:.2f}" if p.delta is not None else "Δ —"),
-            # efficiency reference (unit-time premium)
-            "perDayText": per_day_text, "perDayLabel": per_day_label, "perDayColor": per_day_color,
-            "effText": eff_text, "effColor": eff_color,
+            "thetaText": theta_text, "thetaColor": theta_color,
+            # numeric keys for client-side sorting
+            "capNum": cap, "dteNum": (dte_left if dte_left is not None else 99999),
             # carried for alerts / events
             "_tp": sig["tp"], "_accent": sig["accent"], "_reason": sig["reason"],
             "_cap": cap, "_contract": contract_text, "_dteLeft": dte_left,
         })
-    # surface the biggest opportunities first for a large real book
+    # default order: biggest opportunities first (client can re-sort)
     out.sort(key=lambda r: (not r["_tp"], -r["_cap"]))
     return out
 
@@ -484,6 +464,49 @@ API_ROWS = [
 ]
 
 
+_DIST_COLORS = [BLUE, GREEN, TEAL, GOLD, "#7dbcff", "#a371f7", GRAY]
+
+
+def _bars(pairs: list[tuple[str, float]]) -> list[dict[str, Any]]:
+    total = sum(v for _, v in pairs) or 1.0
+    out = []
+    for i, (label, v) in enumerate(pairs):
+        out.append({"label": label, "value": _fmt_usd(v),
+                    "pct": f"{v / total * 100:.0f}%",
+                    "w": f"{v / total * 100:.4g}%",
+                    "color": _DIST_COLORS[i % len(_DIST_COLORS)]})
+    return out
+
+
+def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
+    """Small position-distribution charts for the right rail."""
+    dists: list[dict[str, Any]] = []
+
+    # 1) by strategy — capital at work
+    wheel_collat = sum(p.collateral for p in pf.positions if p.strategy == "Wheel")
+    pmcc_collat = sum(p.collateral for p in pf.positions if p.strategy == "PMCC")
+    leap_mv = sum(l.now for l in pf.leaps)
+    strat_pairs = [(k, v) for k, v in
+                   [("Wheel 现金担保", wheel_collat), ("PMCC 短腿", pmcc_collat),
+                    ("LEAP 多头", leap_mv)] if v > 0]
+    if strat_pairs:
+        dists.append({"title": "策略分布", "bars": _bars(strat_pairs)})
+
+    # 2) by underlying — collateral exposure, top 6 + 其他
+    by_t: dict[str, float] = {}
+    for p in pf.positions:
+        by_t[p.ticker] = by_t.get(p.ticker, 0.0) + p.collateral
+    ranked = sorted(by_t.items(), key=lambda kv: kv[1], reverse=True)
+    top = ranked[:6]
+    rest = sum(v for _, v in ranked[6:])
+    if rest > 0:
+        top.append(("其他", rest))
+    if top:
+        dists.append({"title": "标的担保占用 Top", "bars": _bars(top)})
+
+    return dists
+
+
 def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     """Assemble the full view model. The take-profit target is fixed at 50%
     (see TP_TARGET); efficient winners are surfaced early via the velocity
@@ -493,7 +516,6 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     positions = _positions(pf)
     leaps = _leaps(pf)
     holdings = _holdings(pf)
-    events = _events(pf, positions)
 
     # ---- time-series: equity + premium trend ----
     # premium currently at work on open short legs (mark-to-market, unrealized).
@@ -563,17 +585,15 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
             {"label": "净 Delta", "value": "+142", "sub": "看涨敞口 · 短PUT+LEAP", "color": TEXT},
             {"label": "Beta加权Δ (SPY)", "value": "+1.8", "sub": "≈ 1.8 手 SPY", "color": TEXT},
             {"label": "净 Theta", "value": "+$86/日", "sub": "时间价值净流入", "color": GREEN},
-            {"label": "净 Vega", "value": "-$210", "sub": "IV 上升不利", "color": GOLD},
-            {"label": "净 Gamma", "value": "-12", "sub": "临近到期加速", "color": GRAY},
         ]
     else:
         greeks = [{"label": lbl, "value": "—", "sub": "待接入希腊字母源", "color": MUTE}
-                  for lbl in ("净 Delta", "Beta加权Δ", "净 Theta", "净 Vega", "净 Gamma")]
+                  for lbl in ("净 Delta", "Beta加权Δ", "净 Theta")]
 
     n_tickers = len({p.ticker for p in pf.positions} | {l.ticker for l in pf.leaps}
                     | {h.ticker for h in pf.lots})
-    # count option legs (positions + LEAPs + other structures), not contract units
-    n_contracts = len(pf.positions) + len(pf.leaps) + len(pf.others)
+    # count option legs (Wheel/PMCC short legs + LEAPs)
+    n_contracts = len(pf.positions) + len(pf.leaps)
     upnl_color = GREEN if b.unrealized_pnl >= 0 else RED
     kpis = [
         {"label": "组合市值", "value": _fmt_usd(b.portfolio_value),
@@ -589,13 +609,6 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         {"label": "待止盈信号", "value": f"{tp_count} 合约",
          "sub": "见右侧提醒 →", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
     ]
-
-    others = [{
-        "t": o.ticker, "label": o.label, "detail": o.detail,
-        "mv": _fmt_usd(o.market_value),
-        "pnl": _signed(o.unrealized_pnl),
-        "pnlColor": GREEN if o.unrealized_pnl >= 0 else RED,
-    } for o in pf.others]
 
     def kind_color(contract: str) -> str:
         return BLUE if contract.startswith("PUT") else GREEN
@@ -628,16 +641,15 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "positions": positions,
         "posCount": len(positions),
         "stratCounts": strat_counts,
-        "others": others,
         "premAccum": {
             "headline": prem_head,
             "headlineLabel": prem_head_label,
             "bars": prem_bars,
             "note": prem_note,
         },
+        "distributions": _distributions(pf),
         "alerts": alerts,
         "alertCount": tp_count,
-        "events": events,
         "leaps": leaps,
         "holdings": holdings,
         "equity": equity,

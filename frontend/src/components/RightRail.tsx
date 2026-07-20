@@ -1,13 +1,13 @@
-import type { Alert, EventItem, PremAccum } from "../types";
+import type { Alert, Distribution, PremAccum } from "../types";
 
 interface Props {
   premAccum: PremAccum;
   alerts: Alert[];
   alertCount: number;
-  events: EventItem[];
+  distributions: Distribution[];
 }
 
-export default function RightRail({ premAccum, alerts, alertCount, events }: Props) {
+export default function RightRail({ premAccum, alerts, alertCount, distributions }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* premium accumulation */}
@@ -86,38 +86,32 @@ export default function RightRail({ premAccum, alerts, alertCount, events }: Pro
         ))}
       </div>
 
-      {/* earnings / dividend events */}
-      <div style={{ padding: "16px 18px", borderTop: "1px solid var(--line)" }}>
-        <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
-          财报 / 除息提醒
-        </span>
-        {events.length === 0 && (
-          <div className="mono" style={{ marginTop: 10, fontSize: 10, color: "var(--mute)" }}>
-            接入财报 / 除息日历后显示
-          </div>
-        )}
-        {events.map((e, i) => (
-          <div key={`${e.t}-${i}`} style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "flex-start" }}>
-            <span
-              className="mono"
-              style={{ fontSize: 10, fontWeight: 600, color: e.accent, whiteSpace: "nowrap", paddingTop: 1 }}
-            >
-              {e.tag}
-            </span>
-            <div style={{ flex: 1 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <span style={{ font: "700 11px 'Space Grotesk'" }}>
-                  {e.t}{" "}
-                  <span className="mono" style={{ fontSize: 9, fontWeight: 400, color: "var(--gray)" }}>
-                    {e.icon} {e.type}
+      {/* position distribution charts */}
+      {distributions.map((d) => (
+        <div key={d.title} style={{ padding: "16px 18px", borderTop: "1px solid var(--line)" }}>
+          <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+            {d.title}
+          </span>
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 9 }}>
+            {d.bars.map((b) => (
+              <div key={b.label}>
+                <div
+                  className="mono"
+                  style={{ display: "flex", justifyContent: "space-between", fontSize: 9.5, color: "var(--gray)", marginBottom: 3 }}
+                >
+                  <span style={{ color: "var(--sub)" }}>{b.label}</span>
+                  <span>
+                    {b.value} <span style={{ color: "var(--mute)" }}>· {b.pct}</span>
                   </span>
-                </span>
+                </div>
+                <div style={{ height: 5, borderRadius: 3, background: "var(--line-2)", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: b.w, background: b.color, borderRadius: 3 }} />
+                </div>
               </div>
-              <div className="mono" style={{ fontSize: 9, color: e.accent, marginTop: 2 }}>{e.note}</div>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
     </div>
   );
 }

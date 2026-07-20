@@ -6,7 +6,6 @@ import { AllocationStrip, GreeksStrip, KpiStrip } from "./components/Strips";
 import PositionsTable from "./components/PositionsTable";
 import RightRail from "./components/RightRail";
 import LeapTable from "./components/LeapTable";
-import OthersTable from "./components/OthersTable";
 import CostBasisTable from "./components/CostBasisTable";
 import EquityCurve from "./components/EquityCurve";
 import Ledger from "./components/Ledger";
@@ -78,12 +77,11 @@ export default function App() {
             premAccum={data.premAccum}
             alerts={data.alerts}
             alertCount={data.alertCount}
-            events={data.events}
+            distributions={data.distributions}
           />
         </div>
 
         <LeapTable leaps={data.leaps} />
-        <OthersTable others={data.others} />
         <CostBasisTable holdings={data.holdings} />
         <EquityCurve equity={data.equity} />
         <Ledger ledger={data.ledger} />

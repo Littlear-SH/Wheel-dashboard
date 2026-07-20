@@ -74,11 +74,10 @@ export interface Position {
   annText: string;
   annColor: string;
   deltaText: string;
-  perDayText: string;
-  perDayLabel: string;
-  perDayColor: string;
-  effText: string;
-  effColor: string;
+  thetaText: string;
+  thetaColor: string;
+  capNum: number;
+  dteNum: number;
 }
 
 export interface Alert {
@@ -191,13 +190,17 @@ export interface PremAccum {
   note: string;
 }
 
-export interface Other {
-  t: string;
+export interface DistBar {
   label: string;
-  detail: string;
-  mv: string;
-  pnl: string;
-  pnlColor: string;
+  value: string;
+  pct: string;
+  w: string;
+  color: string;
+}
+
+export interface Distribution {
+  title: string;
+  bars: DistBar[];
 }
 
 export interface Dashboard {
@@ -208,11 +211,10 @@ export interface Dashboard {
   positions: Position[];
   posCount: number;
   stratCounts: Record<string, number>;
-  others: Other[];
   premAccum: PremAccum;
+  distributions: Distribution[];
   alerts: Alert[];
   alertCount: number;
-  events: EventItem[];
   leaps: Leap[];
   holdings: Holding[];
   equity: Equity;

@@ -109,6 +109,7 @@ def portfolio_greeks(pf: Portfolio, market: dict[str, dict[str, float]]) -> dict
             beta_delta_usd += h.shares * md["spot"] * _BETA.get(h.ticker, 1.3)
 
     beta_delta_spx = beta_delta_usd / (SPX_LEVEL * 100)  # in SPX-index option units
+    _ = (net_vega, net_gamma)  # computed but not surfaced (Delta/Theta only)
     return {
         "available": covered > 0,
         "covered": covered, "missing": missing,
@@ -120,10 +121,5 @@ def portfolio_greeks(pf: Portfolio, market: dict[str, dict[str, float]]) -> dict
             {"label": "净 Theta", "value": f"{'+' if net_theta >= 0 else '-'}${abs(net_theta):,.0f}/日",
              "sub": "时间价值净流入" if net_theta >= 0 else "时间价值净流出",
              "color": "#3fb950" if net_theta >= 0 else "#f85149"},
-            {"label": "净 Vega", "value": f"{'+' if net_vega >= 0 else '-'}${abs(net_vega):,.0f}",
-             "sub": "IV 上升有利" if net_vega >= 0 else "IV 上升不利",
-             "color": "#3fb950" if net_vega >= 0 else "#d9a441"},
-            {"label": "净 Gamma", "value": f"{net_gamma:+,.0f}",
-             "sub": "临近到期加速", "color": "#8b96a2"},
         ],
     }

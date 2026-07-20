@@ -9,10 +9,32 @@ interface Props {
   tpPct: number;
 }
 
+type SortKey = "标的" | "剩余DTE" | "收取%";
+
 export default function PositionsTable({ positions, counts, tpPct }: Props) {
   const [strat, setStrat] = useState("全部");
-  const rows = positions.filter((p) => strat === "全部" || p.strat === strat);
+  const [sortKey, setSortKey] = useState<SortKey>("收取%");
+  const [asc, setAsc] = useState(false);
   const tabs = ["全部", "Wheel", "PMCC"];
+  const sortKeys: SortKey[] = ["标的", "剩余DTE", "收取%"];
+
+  const rows = positions
+    .filter((p) => strat === "全部" || p.strat === strat)
+    .sort((a, b) => {
+      let d = 0;
+      if (sortKey === "标的") d = a.t.localeCompare(b.t);
+      else if (sortKey === "剩余DTE") d = a.dteNum - b.dteNum;
+      else d = a.capNum - b.capNum;
+      return asc ? d : -d;
+    });
+
+  const setSort = (k: SortKey) => {
+    if (k === sortKey) setAsc((v) => !v);
+    else {
+      setSortKey(k);
+      setAsc(k === "标的" || k === "剩余DTE"); // names/DTE default ascending
+    }
+  };
 
   return (
     <div style={{ borderRight: "1px solid var(--line)" }}>
@@ -56,14 +78,34 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
             })}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 5, font: "400 9.5px 'JetBrains Mono'", color: "var(--mute)" }}>
-            <span style={{ width: 10, height: 0, borderTop: "1px dashed rgba(255,255,255,.5)" }} />
-            {tpPct}% 止盈线
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="mono" style={{ fontSize: 9, color: "var(--dim)", letterSpacing: ".06em", textTransform: "uppercase" }}>
+            排序
           </span>
-          <span style={{ display: "flex", alignItems: "center", gap: 5, font: "400 9.5px 'JetBrains Mono'", color: "var(--mute)" }}>
-            <span style={{ width: 2, height: 10, background: "var(--gold)" }} />
-            时间进度
+          <div style={{ display: "flex", gap: 5 }}>
+            {sortKeys.map((k) => {
+              const active = sortKey === k;
+              return (
+                <button
+                  key={k}
+                  onClick={() => setSort(k)}
+                  style={{
+                    font: "600 10px 'JetBrains Mono'",
+                    padding: "4px 9px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    background: active ? "#12233a" : "#12181f",
+                    color: active ? "var(--blue)" : "var(--gray)",
+                    border: `1px solid ${active ? "#1c3a5a" : "var(--border)"}`,
+                  }}
+                >
+                  {k} {active ? (asc ? "↑" : "↓") : ""}
+                </button>
+              );
+            })}
+          </div>
+          <span className="mono" style={{ fontSize: 9, color: "var(--mute)" }}>
+            {tpPct}% 止盈线
           </span>
         </div>
       </div>
@@ -88,8 +130,8 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
             <span style={{ textAlign: "right" }}>已收 / 入场</span>
             <span style={{ textAlign: "right" }}>剩余 DTE</span>
             <span style={{ textAlign: "center" }}>信号</span>
-            <span style={{ textAlign: "right" }} title="单位时间收取的权利金:实盘为今日盈亏,已知持有天数时为日均已收 / 效率倍数">
-              效率 · 单位时间
+            <span style={{ textAlign: "right" }} title="每腿的 Delta 与 Theta(按 Black-Scholes 计算)">
+              Δ · Θ/日
             </span>
           </div>
 
@@ -238,13 +280,10 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
 
               <div
                 style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}
-                title={`${p.perDayLabel} · 效率评级 ${p.effText}${p.annText !== "—" ? ` · 年化 ${p.annText}` : ""}`}
+                title={p.annText !== "—" ? `年化 ${p.annText}` : undefined}
               >
-                <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: p.effColor }}>{p.effText}</span>
-                <span className="mono" style={{ fontSize: 9.5, color: p.perDayColor }}>{p.perDayText}</span>
-                {p.annText !== "—" && (
-                  <span className="mono" style={{ fontSize: 9, color: "var(--gray)" }}>年化 {p.annText}</span>
-                )}
+                <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--sub)" }}>{p.deltaText}</span>
+                <span className="mono" style={{ fontSize: 10, color: p.thetaColor }}>{p.thetaText}</span>
               </div>
             </div>
           ))}

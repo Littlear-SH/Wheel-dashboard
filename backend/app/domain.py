@@ -31,6 +31,7 @@ class OptionPosition:
     collateral: float               # cash secured / notional tied up, dollars
     contracts: int = 1
     delta: Optional[float] = None
+    theta: Optional[float] = None   # position theta, $/day (short legs positive)
     dte_left: Optional[int] = None  # days to expiry (from the contract)
     total_dte: Optional[int] = None # tenor at entry (needs open date)
     held: Optional[int] = None      # days held (needs open date)

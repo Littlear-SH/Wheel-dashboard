@@ -62,6 +62,8 @@ class SnapshotProvider(PortfolioProvider):
                 g = bs_greeks(md["spot"], p.strike, p.dte_left, md["iv"], p.kind == "CALL")
                 if g:
                     p.delta = abs(g["delta"])  # show magnitude for short legs
+                    # position theta $/day: short leg (−contracts) collects theta
+                    p.theta = g["theta"] * 100 * (-p.contracts)
         for l in pf.leaps:
             md = pf.market.get(l.ticker)
             if md:
