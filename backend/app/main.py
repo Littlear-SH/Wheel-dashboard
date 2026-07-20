@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
+from .intraday import build_intraday
 from .metrics import build_dashboard
 from .providers import get_provider
 from .providers.mock import MockProvider
@@ -46,6 +47,26 @@ def dashboard() -> dict:
         warning = f"IBKR 数据不可用,已回退到演示数据: {exc}"
 
     data = build_dashboard(portfolio)
+    if warning:
+        data["meta"]["warning"] = warning
+    return data
+
+
+@app.get("/api/intraday")
+def intraday() -> dict:
+    """Intraday / hedge deck — day-trade activity on the index & broad-ETF
+    instruments kept out of the Wheel deck (see config.intraday_symbols)."""
+    warning = None
+    try:
+        provider = get_provider()
+        portfolio = provider.get_portfolio()
+    except Exception as exc:  # noqa: BLE001 — surface as a soft fallback
+        if settings.provider == "mock":
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        portfolio = MockProvider().get_portfolio()
+        warning = f"IBKR 数据不可用,已回退到演示数据: {exc}"
+
+    data = build_intraday(portfolio)
     if warning:
         data["meta"]["warning"] = warning
     return data

@@ -1,56 +1,50 @@
 import { useEffect, useState } from "react";
-import { fetchDashboard } from "./lib/api";
-import type { Dashboard } from "./types";
-import TopBar from "./components/TopBar";
+import { fetchDashboard, fetchIntraday } from "./lib/api";
+import type { Dashboard, IntradayDeck as IntradayData } from "./types";
+import TopBar, { type DeckKey } from "./components/TopBar";
 import { AllocationStrip, GreeksStrip, HealthStrip, KpiStrip } from "./components/Strips";
 import PositionsTable from "./components/PositionsTable";
 import RightRail from "./components/RightRail";
 import LeapTable from "./components/LeapTable";
 import CostBasisTable from "./components/CostBasisTable";
 import ApiMapping from "./components/ApiMapping";
+import IntradayDeck from "./components/IntradayDeck";
 
 export default function App() {
-  const [data, setData] = useState<Dashboard | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [deck, setDeck] = useState<DeckKey>("wheel");
+  const [wheel, setWheel] = useState<Dashboard | null>(null);
+  const [intra, setIntra] = useState<IntradayData | null>(null);
+  const [wheelErr, setWheelErr] = useState<string | null>(null);
+  const [intraErr, setIntraErr] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    fetchDashboard()
-      .then((d) => {
-        if (!cancelled) {
-          setData(d);
-          setError(null);
-        }
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
-      });
-    return () => {
-      cancelled = true;
-    };
+    fetchDashboard().then(setWheel).catch((e: Error) => setWheelErr(e.message));
   }, []);
 
-  if (error) {
-    return (
-      <div className="page">
-        <div className="deck errbox">加载失败:{error}</div>
-      </div>
-    );
-  }
-  if (!data) {
-    return (
-      <div className="page">
-        <div className="deck loading">加载中…</div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (deck === "intraday" && !intra && !intraErr) {
+      fetchIntraday().then(setIntra).catch((e: Error) => setIntraErr(e.message));
+    }
+  }, [deck, intra, intraErr]);
+
+  const m = deck === "wheel" ? wheel?.meta : intra?.meta;
+  const activeErr = deck === "wheel" ? wheelErr : intraErr;
+  const activeData = deck === "wheel" ? wheel : intra;
+  const warning = deck === "wheel" ? wheel?.meta.warning : intra?.meta.warning;
 
   return (
     <div className="page">
       <div className="deck">
-        <TopBar meta={data.meta} />
+        <TopBar
+          deck={deck}
+          onDeck={setDeck}
+          source={m?.source ?? "…"}
+          accountId={m?.accountId ?? ""}
+          status={m?.status ?? "加载中"}
+          tpPct={wheel?.meta.tpPct}
+        />
 
-        {data.meta.warning && (
+        {warning && (
           <div
             className="mono"
             style={{
@@ -61,31 +55,43 @@ export default function App() {
               borderBottom: "1px solid var(--line)",
             }}
           >
-            ⚠ {data.meta.warning}
+            ⚠ {warning}
           </div>
         )}
 
-        <KpiStrip kpis={data.kpis} />
-        <AllocationStrip alloc={data.stratAlloc} />
-        <GreeksStrip greeks={data.greeks} />
-        <HealthStrip items={data.health} />
+        {activeErr && !activeData && <div className="errbox">加载失败:{activeErr}</div>}
+        {!activeErr && !activeData && <div className="loading">加载中…</div>}
 
-        <div className="deck-body">
-          <div className="deck-main">
-            <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />
-            <LeapTable leaps={data.leaps} />
-            <CostBasisTable holdings={data.holdings} />
-          </div>
-          <RightRail
-            premAccum={data.premAccum}
-            distributions={data.distributions}
-            equity={data.equity}
-            ledger={data.ledger}
-          />
-        </div>
-
-        <ApiMapping rows={data.apiRows} />
+        {deck === "wheel" && wheel && <WheelBody data={wheel} />}
+        {deck === "intraday" && intra && <IntradayDeck data={intra} />}
       </div>
     </div>
+  );
+}
+
+function WheelBody({ data }: { data: Dashboard }) {
+  return (
+    <>
+      <KpiStrip kpis={data.kpis} />
+      <AllocationStrip alloc={data.stratAlloc} />
+      <GreeksStrip greeks={data.greeks} />
+      <HealthStrip items={data.health} />
+
+      <div className="deck-body">
+        <div className="deck-main">
+          <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />
+          <LeapTable leaps={data.leaps} />
+          <CostBasisTable holdings={data.holdings} />
+        </div>
+        <RightRail
+          premAccum={data.premAccum}
+          distributions={data.distributions}
+          equity={data.equity}
+          ledger={data.ledger}
+        />
+      </div>
+
+      <ApiMapping rows={data.apiRows} />
+    </>
   );
 }

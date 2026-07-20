@@ -120,6 +120,20 @@ class OtherPosition:
 
 
 @dataclass
+class IntradayLeg:
+    """An open position on an intraday / hedge instrument (SPX, SPY, QQQ, …).
+
+    Kept out of the wheel classification and surfaced on the Intraday deck.
+    """
+    ticker: str
+    detail: str            # human leg description
+    qty: float
+    mark: float            # total current market value, dollars
+    unrealized_pnl: float
+    is_option: bool = True
+
+
+@dataclass
 class Balances:
     portfolio_value: float
     unrealized_pnl: float
@@ -144,6 +158,10 @@ class Portfolio:
     leaps: list[LeapPosition] = field(default_factory=list)
     lots: list[ShareLot] = field(default_factory=list)
     others: list[OtherPosition] = field(default_factory=list)
+    # open positions on intraday / hedge instruments (SPX/SPY/QQQ) — Intraday deck
+    intraday: list[IntradayLeg] = field(default_factory=list)
+    # raw parsed trade blotter (all symbols) — consumed by the Intraday deck
+    trades: list[dict] = field(default_factory=list)
     ledger: list[LedgerEntry] = field(default_factory=list)
     events: dict[str, CorporateEvent] = field(default_factory=dict)
     # history for the equity curve: (label, equity, cumulative premium).

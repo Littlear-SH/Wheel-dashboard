@@ -74,9 +74,13 @@ class SnapshotProvider(PortfolioProvider):
     def _attach_trades(self, pf: Portfolio, captured_at: str | None) -> None:
         """Overlay the trade blotter: realized ledger/totals + approximate
         days-held on each short position (used only for reference metrics)."""
+        from ..config import settings
+
         today = dt.date.fromisoformat(captured_at) if captured_at else dt.date.today()
         raw = json.loads(self.trades_path.read_text())
-        t = parse_trades(raw, today=today)
+        pf.trades = raw.get("trades", [])  # full blotter for the Intraday deck
+        # wheel realized/ledger excludes intraday/hedge instruments (SPX/SPY/QQQ)
+        t = parse_trades(raw, today=today, exclude_symbols=settings.intraday_symbols)
 
         pf.has_trades = True
         pf.ledger = t["ledger"]

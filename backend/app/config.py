@@ -44,5 +44,13 @@ class Settings:
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))
 
+    # Symbols traded intraday / as hedges (index + broad ETFs). These are kept
+    # OUT of the Wheel deck (they're not wheel positions) and shown on the
+    # separate Intraday deck instead. Override with a comma list.
+    intraday_symbols: frozenset = frozenset(
+        s for s in (os.getenv("WHEELDECK_INTRADAY_SYMBOLS")
+                    or "SPX,SPXW,SPY,QQQ,IWM,DIA,NDX,RUT,VIX").upper().replace(" ", "").split(",")
+        if s)
+
 
 settings = Settings()

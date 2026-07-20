@@ -29,9 +29,12 @@ def _date(trade_time: str) -> str:
     return (trade_time or "")[:10]
 
 
-def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[str, Any]:
+def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None,
+                 exclude_symbols: Optional[frozenset] = None) -> dict[str, Any]:
     today = today or dt.date.today()
-    trades = raw.get("trades", [])
+    exclude_symbols = exclude_symbols or frozenset()
+    trades = [t for t in raw.get("trades", [])
+              if (t.get("symbol") or "").upper() not in exclude_symbols]
     period = {"DAYS_30": "近 30 天", "DAYS_90": "近 90 天", "DAYS_60": "近 60 天",
               "DAYS_7": "近 7 天", "YEAR_TO_DATE": "年初至今",
               "MONTH_TO_DATE": "本月至今"}.get(raw.get("period", ""), raw.get("period", ""))

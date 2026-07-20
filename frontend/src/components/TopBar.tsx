@@ -1,10 +1,21 @@
-import type { Meta } from "../types";
+export type DeckKey = "wheel" | "intraday";
 
 interface Props {
-  meta: Meta;
+  deck: DeckKey;
+  onDeck: (d: DeckKey) => void;
+  source: string;
+  accountId: string;
+  status: string;
+  tpPct?: number; // wheel deck only — shows the take-profit badge
 }
 
-export default function TopBar({ meta }: Props) {
+const DECKS: { key: DeckKey; name: string; accent: string; tag: string }[] = [
+  { key: "wheel", name: "WHEEL", accent: "var(--green)", tag: "卖方权利金 · 止盈管理台" },
+  { key: "intraday", name: "INTRADAY", accent: "var(--blue)", tag: "日内 / 对冲 · 交易记录台" },
+];
+
+export default function TopBar({ deck, onDeck, source, accountId, status, tpPct }: Props) {
+  const active = DECKS.find((d) => d.key === deck) ?? DECKS[0];
   return (
     <div
       style={{
@@ -18,74 +29,74 @@ export default function TopBar({ meta }: Props) {
         gap: 12,
       }}
     >
-      <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-        <span style={{ font: "700 17px 'Space Grotesk'", letterSpacing: ".16em" }}>
-          WHEEL<span style={{ color: "var(--green)" }}>DECK</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        {/* deck switcher */}
+        <div style={{ display: "flex", gap: 4, padding: 3, borderRadius: 9, background: "#0b0f14", border: "1px solid var(--border)" }}>
+          {DECKS.map((d) => {
+            const on = d.key === deck;
+            return (
+              <button
+                key={d.key}
+                onClick={() => onDeck(d.key)}
+                style={{
+                  font: "700 12px 'Space Grotesk'",
+                  letterSpacing: ".1em",
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  border: "none",
+                  background: on ? "#1a2230" : "transparent",
+                  color: on ? "var(--text)" : "var(--mute)",
+                }}
+              >
+                {d.name}
+                <span style={{ color: on ? d.accent : "var(--dim)" }}>DECK</span>
+              </button>
+            );
+          })}
+        </div>
+        <span className="mono" style={{ fontSize: 11, color: "var(--dim)", letterSpacing: ".05em" }}>
+          {active.tag}
         </span>
         <span
           className="mono"
-          style={{ fontSize: 11, color: "var(--dim)", letterSpacing: ".05em" }}
-        >
-          卖方权利金 · 止盈管理台
-        </span>
-        <span
-          className="mono"
-          title={`数据源:${meta.source}`}
+          title={`数据源:${source}`}
           style={{
             fontSize: 9,
             padding: "2px 7px",
             borderRadius: 4,
             border: "1px solid var(--border)",
-            color: meta.source === "ibkr" ? "var(--teal)" : "var(--mute)",
-            background: meta.source === "ibkr" ? "#0f2320" : "#12181f",
+            color: source === "ibkr" ? "var(--teal)" : "var(--mute)",
+            background: source === "ibkr" ? "#0f2320" : "#12181f",
           }}
         >
-          {meta.source === "ibkr" ? "IBKR 实盘" : "演示数据"}
-          {meta.accountId && meta.accountId !== "DEMO" ? ` · ${meta.accountId}` : ""}
+          {source === "ibkr" ? "IBKR 实盘" : "演示数据"}
+          {accountId && accountId !== "DEMO" ? ` · ${accountId}` : ""}
         </span>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        <div
-          style={{ display: "flex", alignItems: "center", gap: 8 }}
-          title={`固定 ${meta.tpPct}% 止盈;短时间已获高收益(≥${meta.earlyFloorPct}% 且效率跑赢时间)则提示提前止盈`}
-        >
-          <span style={{ font: "500 10px 'JetBrains Mono'", color: "var(--mute)" }}>
-            止盈线
-          </span>
-          <span
-            className="mono"
-            style={{
-              font: "600 10px 'JetBrains Mono'",
-              padding: "5px 11px",
-              borderRadius: 6,
-              background: "#12261a",
-              color: "var(--green)",
-              border: "1px solid #1c5a30",
-            }}
-          >
-            固定 {meta.tpPct}%
-          </span>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 7,
-            font: "500 11px 'JetBrains Mono'",
-            color: "var(--green)",
-          }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: "var(--green)",
-              boxShadow: "0 0 8px var(--green)",
-            }}
-          />
-          {meta.status}
+        {deck === "wheel" && tpPct != null && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }} title={`固定 ${tpPct}% 止盈`}>
+            <span style={{ font: "500 10px 'JetBrains Mono'", color: "var(--mute)" }}>止盈线</span>
+            <span
+              className="mono"
+              style={{
+                font: "600 10px 'JetBrains Mono'",
+                padding: "5px 11px",
+                borderRadius: 6,
+                background: "#12261a",
+                color: "var(--green)",
+                border: "1px solid #1c5a30",
+              }}
+            >
+              固定 {tpPct}%
+            </span>
+          </div>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 7, font: "500 11px 'JetBrains Mono'", color: "var(--green)" }}>
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--green)", boxShadow: "0 0 8px var(--green)" }} />
+          {status}
         </div>
       </div>
     </div>

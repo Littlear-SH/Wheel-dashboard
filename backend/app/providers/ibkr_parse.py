@@ -27,8 +27,10 @@ import re
 from collections import defaultdict
 from typing import Any, Optional
 
+from ..config import settings
 from ..domain import (
     Balances,
+    IntradayLeg,
     LeapPosition,
     OptionPosition,
     OtherPosition,
@@ -123,10 +125,18 @@ def parse_portfolio(
     leaps: list[LeapPosition] = []
     lots: list[ShareLot] = []
     others: list[OtherPosition] = []
+    intraday: list[IntradayLeg] = []
     cash_equiv = 0.0  # BOXX & other T-bill/box ETFs held as a cash substitute
 
     for sym, b in by_sym.items():
         shares = sum(s["qty"] for s in b["stk"])
+
+        # intraday / hedge instruments (SPX/SPY/QQQ…) -> Intraday deck, never Wheel
+        if sym in settings.intraday_symbols:
+            for lg in (b["stk"] + b["put_s"] + b["put_l"] + b["call_s"]
+                       + b["call_l"] + b["index"] + b["unknown"]):
+                intraday.append(_intraday_leg(lg))
+            continue
 
         # cash-equivalent ETFs -> treated as cash (not a wheel stock lot)
         if sym in CASH_EQUIVALENTS:
@@ -210,8 +220,24 @@ def parse_portfolio(
     return Portfolio(
         account_id=account_id, source="ibkr", status="OPEN",
         balances=balances, positions=positions, leaps=leaps, lots=lots,
-        others=others, ledger=[], events={}, equity_history=[],
+        others=others, intraday=intraday, ledger=[], events={}, equity_history=[],
         premium_target=1500, greeks_available=False,
+    )
+
+
+def _intraday_leg(lg: dict[str, Any]) -> IntradayLeg:
+    """One raw leg on an intraday/hedge instrument -> IntradayLeg."""
+    is_opt = lg["kind"] == "OPT"
+    side = "空" if lg["qty"] < 0 else "多"
+    if is_opt:
+        detail = f"{side} {int(abs(lg['qty']))}× {lg['right']} ${lg['strike']:g} · {lg['dte']}d"
+        mv = lg["mkt"] * 100 * lg["qty"]
+    else:
+        detail = f"{side} {abs(lg['qty']):g} 股"
+        mv = lg["mkt"] * lg["qty"]
+    return IntradayLeg(
+        ticker=lg["sym"], detail=detail, qty=lg["qty"],
+        mark=mv, unrealized_pnl=lg["upnl"], is_option=is_opt,
     )
 
 
