@@ -28,6 +28,16 @@ class Settings:
     # The gateway ships with a self-signed cert; verification is off by default.
     ibkr_verify_ssl: bool = os.getenv("IBKR_VERIFY_SSL", "false").lower() == "true"
 
+    # IBKR Flex Web Service (for daily automated refresh — no gateway/2FA).
+    # Create a Flex Query in Account Management (include Open Positions + Trades),
+    # then get a Flex token. See refresh_flex.py.
+    flex_token: str = os.getenv("FLEX_TOKEN", "")
+    flex_query_id: str = os.getenv("FLEX_QUERY_ID", "")
+    flex_base_url: str = os.getenv(
+        "FLEX_BASE_URL",
+        "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",
+    )
+
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))
 

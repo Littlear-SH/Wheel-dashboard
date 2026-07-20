@@ -138,6 +138,36 @@ book; **SPX index hedges are excluded** (their greeks need real index spot/IV).
 > `ibkr_snapshot.example.json` (sanitized) is in the repo. The container is
 > ephemeral, so regenerate per session, or run the live gateway.
 
+## Daily automated refresh via IBKR Flex (recommended)
+
+For a hands-off daily update, use the **IBKR Flex Web Service** — token-based,
+**no gateway and no daily 2FA**, and its trades carry full contract detail
+(conid / strike / expiry / open-close) so **days-held is exact** (not the
+symbol-based `~` approximation).
+
+Set up once in IBKR Account Management:
+1. **Reporting → Flex Queries → Activity Flex Query** — include **Open
+   Positions** and **Trades** (optionally Cash Report / NAV). Format: **XML**.
+   Save and note the **Query ID**.
+2. **Settings → Flex Web Service** — enable and generate a **token**.
+
+Then refresh (regenerates `ibkr_snapshot.json` + `ibkr_trades.json`):
+
+```bash
+export FLEX_TOKEN=xxxxxxxx FLEX_QUERY_ID=123456
+python -m app.refresh_flex
+```
+
+Cron it for weekday mornings and the panel stays current on its own:
+
+```cron
+0 13 * * 1-5  cd /path/to/Wheel-dashboard/backend && ./.venv/bin/python -m app.refresh_flex
+```
+
+Flex is end-of-day and doesn't carry IV/spot, so the Greeks strip still needs
+`refresh_market` (a real-time source). Everything else — positions, cost basis,
+realized-premium ledger, exact days-held / annualized — comes straight from Flex.
+
 ## Connecting your real IBKR account (live gateway)
 
 1. Download the **Client Portal Gateway** (`clientportal.gw`) from IBKR.
@@ -186,9 +216,9 @@ trade blotter below.
 
 ## Roadmap
 
-- **Exact trade attribution** — the blotter matches by symbol only (no
-  strike/expiry), so days-held is approximate (`~`). Contract-level matching
-  (via IBKR Flex/execDetails with conid) would make held / annualized exact.
+- **Exact trade attribution** — done via Flex (conid + open-close ⇒ exact
+  days-held). The MCP/gateway snapshot path still matches by symbol (`~`); use
+  Flex for exact figures.
 - **Index-hedge greeks** — include SPX spreads in the Greeks strip (needs SPX
   spot/IV; currently excluded).
 - One-click roll / take-profit order tickets via the IBKR order API.

@@ -61,6 +61,9 @@ def _parse_leg(row: dict[str, Any], today: dt.date) -> dict[str, Any]:
     mkt = float(row.get("market_price") or 0)
     upnl = float(row.get("unrealized_pnl") or 0)
     dpnl = float(row.get("daily_pnl") or 0)
+    # optional exact days-held (e.g. from Flex, matched by conid)
+    held = row.get("days_held")
+    held = int(held) if held not in (None, "") else None
 
     if asset == "STK":
         return {"kind": "STK", "sym": desc.strip().split()[0], "qty": qty,
@@ -76,7 +79,8 @@ def _parse_leg(row: dict[str, Any], today: dt.date) -> dict[str, Any]:
     return {
         "kind": "OPT", "sym": sym, "right": m.group("right"),
         "strike": float(m.group("strike")), "qty": qty, "avg": avg, "mkt": mkt,
-        "upnl": upnl, "dpnl": dpnl, "expiry": exp, "dte": max((exp - today).days, 0),
+        "upnl": upnl, "dpnl": dpnl, "held": held,
+        "expiry": exp, "dte": max((exp - today).days, 0),
         "is_index": sym in _INDEX_SYMBOLS or "(SPX" in desc or "(SPXW" in desc,
         "desc": desc,
     }
@@ -192,6 +196,14 @@ def parse_portfolio(
     )
 
 
+def _held_fields(lg: dict[str, Any]) -> dict[str, Any]:
+    """Exact days-held (from Flex) → held + total_dte, marked non-approximate."""
+    held = lg.get("held")
+    if held is None:
+        return {}
+    return {"held": held, "total_dte": held + lg["dte"], "held_approx": False}
+
+
 def _short_put(sym: str, lg: dict[str, Any]) -> OptionPosition:
     qty = int(abs(lg["qty"]))
     return OptionPosition(
@@ -199,7 +211,7 @@ def _short_put(sym: str, lg: dict[str, Any]) -> OptionPosition:
         entry=_total_credit(lg), mark=_total_mark(lg),
         collateral=lg["strike"] * 100 * qty, contracts=qty,
         dte_left=lg["dte"], strategy="Wheel", unrealized_pnl=lg["upnl"],
-        daily_pnl=lg.get("dpnl", 0.0),
+        daily_pnl=lg.get("dpnl", 0.0), **_held_fields(lg),
     )
 
 
@@ -210,7 +222,7 @@ def _short_call(sym: str, lg: dict[str, Any], strategy: str, covered: bool) -> O
         entry=_total_credit(lg), mark=_total_mark(lg),
         collateral=lg["strike"] * 100 * qty, contracts=qty,
         dte_left=lg["dte"], strategy=strategy, covered=covered,
-        unrealized_pnl=lg["upnl"], daily_pnl=lg.get("dpnl", 0.0),
+        unrealized_pnl=lg["upnl"], daily_pnl=lg.get("dpnl", 0.0), **_held_fields(lg),
     )
 
 

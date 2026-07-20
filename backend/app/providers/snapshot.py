@@ -85,6 +85,8 @@ class SnapshotProvider(PortfolioProvider):
 
         open_dates = t["open_dates"]
         for p in pf.positions:
+            if p.held is not None:  # exact held already set (e.g. from Flex)
+                continue
             held = held_for(open_dates, p.ticker, is_short=True, today=today)
             if held is not None and p.dte_left is not None:
                 p.held = held
