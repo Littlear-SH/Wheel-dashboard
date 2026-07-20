@@ -93,9 +93,9 @@ def main() -> None:
     # Each Flex pull only covers the query's date window; overwriting would drop
     # older closed premium, making cumulative 收租 too low. So merge into the
     # existing file, de-duplicating by trade id (or a composite fallback).
-    _KEYS = ("symbol", "sec_type", "right", "side", "size", "price",
+    _KEYS = ("symbol", "sec_type", "right", "strike", "side", "size", "price",
              "net_amount", "realized_pnl", "commission", "trade_time", "trade_id",
-             "open_close")
+             "open_close", "order_id")
 
     def _key(t: dict) -> str:
         return t.get("trade_id") or "|".join(str(t.get(k, "")) for k in

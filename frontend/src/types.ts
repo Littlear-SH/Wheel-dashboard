@@ -286,11 +286,11 @@ export interface IntradayBySymbol {
 export interface IntradayFill {
   time: string;
   t: string;
-  right: string;
+  tag: string;
   action: string;
   actionColor: string;
-  side: string;
-  sizePrice: string;
+  desc: string;
+  extra: string;
   realizedText: string;
   realizedColor: string;
 }
@@ -298,6 +298,7 @@ export interface IntradayFill {
 export interface IntradayDay {
   date: string;
   nFills: number;
+  nRound: number;
   nClose: number;
   winText: string;
   realizedText: string;

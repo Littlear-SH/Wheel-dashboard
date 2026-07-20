@@ -184,8 +184,9 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
 
 
 def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group executions by day: a per-day summary that expands into each
-    fill (time · symbol · 开/平 · size@price · realized) for intraday review."""
+    """Group executions by day, then pair the legs of one combo/spread order
+    into a single row (a 2-leg credit spread shows as one entry), so review
+    reads as: 几点 · 什么价开的价差 · 几点平的 · 净赚多少."""
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for t in trades:
         by_day[_date(t.get("trade_time", ""))].append(t)
@@ -193,33 +194,40 @@ def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
     days: list[dict[str, Any]] = []
     for d in sorted(by_day, reverse=True)[:60]:
         fills = sorted(by_day[d], key=lambda t: t.get("trade_time") or "")
+        # group legs of the same combo/spread order by its order id; when the
+        # order id is absent (older data) keep legs separate rather than risk
+        # merging unrelated same-second fills.
+        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        order: list[str] = []
+        for i, t in enumerate(fills):
+            oid = t.get("order_id")
+            key = f"o:{oid}" if oid else f"t:{t.get('trade_id') or i}"
+            if key not in groups:
+                order.append(key)
+            groups[key].append(t)
+
         legs = []
         day_realized = 0.0
-        n_close = wins = 0
-        for t in fills:
-            rp = float(t.get("realized_pnl") or 0)
-            oc = (t.get("open_close") or "").upper()
-            is_close = oc.startswith("C") if oc else (rp != 0)
+        n_close = wins = n_round = 0
+        for key in order:
+            g = sorted(groups[key], key=lambda t: float(t.get("strike") or 0))
+            realized = sum(float(t.get("realized_pnl") or 0) for t in g)
+            net = sum(float(t.get("net_amount") or 0) for t in g)
+            any_close_flag = any((t.get("open_close") or "").upper().startswith("C") for t in g)
+            is_close = any_close_flag or realized != 0
             if is_close:
                 n_close += 1
-                day_realized += rp
-                if rp > 0:
+                day_realized += realized
+                if realized > 0:
                     wins += 1
-            tm = t.get("trade_time", "")
-            legs.append({
-                "time": tm[11:16] if len(tm) >= 16 else "",
-                "t": t.get("symbol", "?"),
-                "right": (t.get("right") or ""),
-                "action": ("平" if is_close else "开"),
-                "actionColor": (GOLD if is_close else BLUE),
-                "side": t.get("side", ""),
-                "sizePrice": f"{abs(float(t.get('size') or 0)):g} @ ${float(t.get('price') or 0):g}",
-                "realizedText": (_signed(rp) if is_close else "—"),
-                "realizedColor": _pnl_color(rp),
-            })
+            n_round += 1
+            tm = g[0].get("trade_time", "")
+            legs.append(_combo_row(g, tm, is_close, realized, net))
+
         days.append({
             "date": d[5:],
             "nFills": len(fills),
+            "nRound": n_round,
             "nClose": n_close,
             "winText": (f"{wins}/{n_close} 盈" if n_close else "—"),
             "realizedText": _signed(day_realized),
@@ -227,6 +235,48 @@ def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "legs": legs,
         })
     return days
+
+
+def _combo_row(g: list[dict[str, Any]], tm: str, is_close: bool,
+               realized: float, net: float) -> dict[str, Any]:
+    sym = g[0].get("symbol", "?")
+    time = tm[11:16] if len(tm) >= 16 else ""
+    action = "平" if is_close else "开"
+    action_color = GOLD if is_close else BLUE
+    rights = {(t.get("right") or "") for t in g if t.get("right")}
+
+    if len(g) == 1:
+        t = g[0]
+        tag = t.get("right") or (t.get("sec_type") or "")
+        desc = f"{t.get('side', '')} {abs(float(t.get('size') or 0)):g} @ ${float(t.get('price') or 0):g}"
+    else:
+        if len(rights) == 1:
+            r = next(iter(rights))
+            sides = {t.get("side") for t in g}
+            tag = f"{r} 价差" if len(sides) > 1 else f"{r} 组合"
+        else:
+            tag = "组合"
+        parts = []
+        for t in g:
+            sd = "卖" if t.get("side") == "SELL" else "买"
+            stk = float(t.get("strike") or 0)
+            parts.append(f"{sd}{int(abs(float(t.get('size') or 0)))}×${stk:g}" if stk else
+                         f"{sd}{int(abs(float(t.get('size') or 0)))}")
+        desc = " / ".join(parts)
+
+    # net credit (open) or debit (close) for the whole combo
+    if net >= 0:
+        extra = f"净收 ${abs(net):,.0f}"
+    else:
+        extra = f"净付 ${abs(net):,.0f}"
+
+    return {
+        "time": time, "t": sym, "tag": tag,
+        "action": action, "actionColor": action_color,
+        "desc": desc, "extra": extra,
+        "realizedText": (_signed(realized) if is_close else "—"),
+        "realizedColor": _pnl_color(realized),
+    }
 
 
 def _daily_chart(day_rows: list[tuple[str, float]]) -> dict[str, Any]:

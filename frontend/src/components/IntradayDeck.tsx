@@ -9,7 +9,7 @@ import type {
 } from "../types";
 import { KpiStrip } from "./Strips";
 
-const FILL_COLS = "58px 80px 52px 60px 120px 1fr";
+const FILL_COLS = "52px 120px 44px 1fr 96px";
 
 function DayLog({ days }: { days: IntradayDay[] }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -37,7 +37,7 @@ function DayLog({ days }: { days: IntradayDay[] }) {
               <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>{isOpen ? "▾" : "▸"}</span>
               <span style={{ font: "700 13px 'Space Grotesk'" }}>{d.date}</span>
               <span className="mono" style={{ fontSize: 10, color: "var(--mute)" }}>
-                {d.nFills} 笔 · 平仓 {d.nClose} · {d.winText}
+                {d.nRound} 回合 · 平仓 {d.nClose} · {d.winText}
               </span>
               <span className="mono" style={{ fontSize: 9, color: "var(--dim)", textAlign: "right" }}>当日已实现</span>
               <span className="mono" style={{ fontSize: 13, fontWeight: 600, textAlign: "right", color: d.realizedColor }}>
@@ -60,25 +60,25 @@ function DayLog({ days }: { days: IntradayDay[] }) {
                   }}
                 >
                   <span>时间</span>
-                  <span>标的</span>
+                  <span>标的 / 类型</span>
                   <span>开/平</span>
-                  <span>方向</span>
-                  <span>数量 @ 价格</span>
+                  <span>腿 / 行权</span>
                   <span style={{ textAlign: "right" }}>已实现</span>
                 </div>
                 {d.legs.map((f, i) => (
                   <div
                     key={i}
-                    style={{ display: "grid", gridTemplateColumns: FILL_COLS, padding: "6px 20px", alignItems: "center" }}
+                    style={{ display: "grid", gridTemplateColumns: FILL_COLS, padding: "7px 20px", alignItems: "center" }}
                   >
                     <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{f.time}</span>
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--sub)" }}>
-                      {f.t}
-                      {f.right ? <span style={{ color: "var(--dim)", marginLeft: 3 }}>{f.right}</span> : null}
+                    <span className="mono" style={{ fontSize: 10, color: "var(--sub)" }}>
+                      {f.t} <span style={{ color: "var(--blue)" }}>{f.tag}</span>
                     </span>
                     <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, color: f.actionColor }}>{f.action}</span>
-                    <span className="mono" style={{ fontSize: 10, color: f.side === "BUY" ? "var(--green)" : "var(--red)" }}>{f.side}</span>
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{f.sizePrice}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>
+                      {f.desc}
+                      {f.extra ? <span style={{ color: "var(--dim)", marginLeft: 6 }}>· {f.extra}</span> : null}
+                    </span>
                     <span className="mono" style={{ fontSize: 10.5, fontWeight: 600, textAlign: "right", color: f.realizedColor }}>
                       {f.realizedText}
                     </span>

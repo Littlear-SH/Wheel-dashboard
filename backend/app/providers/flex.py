@@ -253,9 +253,11 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
         trade_time = _iso(dt_raw)
         # options: use the underlying ticker (symbol is the OCC contract string),
         # so realized premium aggregates per name and matches the stock lot.
+        strike = 0.0
         if asset in ("OPT", "FOP"):
             symbol = el.get("underlyingSymbol") or el.get("symbol") or "?"
             right = "PUT" if (el.get("putCall") or el.get("put/Call") or "").upper().startswith("P") else "CALL"
+            strike = _f(el, *_STRIKE_ATTRS)
         elif asset == "FUT":
             symbol = el.get("underlyingSymbol") or el.get("symbol") or "?"
             right = ""
@@ -265,10 +267,13 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
         # a stable per-execution id so daily pulls can be merged without dupes
         trade_id = (el.get("tradeID") or el.get("ibExecID")
                     or el.get("transactionID") or "")
+        # the combo/order id groups the legs of one spread order together
+        order_id = el.get("ibOrderID") or el.get("orderID") or ""
         out.append({
             "symbol": symbol,
             "sec_type": ac,
             "right": right,
+            "strike": strike,
             "side": (el.get("buySell") or "").upper(),
             "size": abs(_f(el, "quantity")),
             "price": _f(el, "tradePrice"),
@@ -279,6 +284,7 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
             "conid": el.get("conid") or el.get("conID") or "",
             "open_close": (el.get("openCloseIndicator") or "").upper(),
             "trade_id": trade_id,
+            "order_id": order_id,
         })
     return out
 
