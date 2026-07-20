@@ -88,25 +88,46 @@ def main() -> None:
     }
     (out / "ibkr_snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False))
 
-    # a human date-range for the realized-premium window (instead of "Flex")
-    tdates = sorted(d for d in ((t.get("trade_time") or "")[:10] for t in trades) if d)
+    # ---- accumulate trades across daily pulls (never lose history) ----------
+    # Each Flex pull only covers the query's date window; overwriting would drop
+    # older closed premium, making cumulative 收租 too low. So merge into the
+    # existing file, de-duplicating by trade id (or a composite fallback).
+    _KEYS = ("symbol", "sec_type", "right", "side", "size", "price",
+             "net_amount", "realized_pnl", "commission", "trade_time", "trade_id")
+
+    def _key(t: dict) -> str:
+        return t.get("trade_id") or "|".join(str(t.get(k, "")) for k in
+                                              ("symbol", "right", "side", "size", "price", "trade_time"))
+
+    merged: dict[str, dict] = {}
+    trades_file = out / "ibkr_trades.json"
+    if trades_file.exists():
+        try:
+            prev = json.loads(trades_file.read_text()).get("trades", [])
+            for t in prev:
+                merged[_key(t)] = {k: t.get(k) for k in _KEYS}
+        except (json.JSONDecodeError, OSError):
+            pass
+    n_prev = len(merged)
+    for t in trades:
+        merged[_key(t)] = {k: t.get(k) for k in _KEYS}
+    all_trades = sorted(merged.values(), key=lambda t: t.get("trade_time") or "")
+    n_new = len(all_trades) - n_prev
+
+    # human date-range for the accumulated realized-premium window
+    tdates = sorted(d for d in ((t.get("trade_time") or "")[:10] for t in all_trades) if d)
     if args.period == "Flex" and tdates:
         period = f"{tdates[0][5:]}~{tdates[-1][5:]}" if tdates[0] != tdates[-1] else tdates[-1][5:]
     else:
         period = args.period
 
-    trades_out = {
-        "period": period, "captured_at": args.date,
-        "trades": [{k: t[k] for k in ("symbol", "sec_type", "right", "side", "size",
-                                      "price", "net_amount", "realized_pnl",
-                                      "commission", "trade_time")}
-                   for t in trades],
-    }
-    (out / "ibkr_trades.json").write_text(json.dumps(trades_out, ensure_ascii=False))
+    trades_out = {"period": period, "captured_at": args.date, "trades": all_trades}
+    trades_file.write_text(json.dumps(trades_out, ensure_ascii=False))
 
     n_held = sum(1 for p in positions if "days_held" in p)
     print(f"Flex refresh: {len(positions)} positions ({n_held} with exact days-held), "
-          f"{len(trades)} trades -> {out}")
+          f"本次 {len(trades)} 笔成交 · 新增 {n_new} 笔 · 累计 {len(all_trades)} 笔 "
+          f"({tdates[0] if tdates else '—'} ~ {tdates[-1] if tdates else '—'}) -> {out}")
 
 
 if __name__ == "__main__":

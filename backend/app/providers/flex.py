@@ -247,6 +247,9 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
         else:
             symbol = el.get("symbol") or el.get("underlyingSymbol") or "?"
             right = ""
+        # a stable per-execution id so daily pulls can be merged without dupes
+        trade_id = (el.get("tradeID") or el.get("ibExecID")
+                    or el.get("transactionID") or "")
         out.append({
             "symbol": symbol,
             "sec_type": ac,
@@ -260,6 +263,7 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
             "trade_time": trade_time,
             "conid": el.get("conid") or el.get("conID") or "",
             "open_close": (el.get("openCloseIndicator") or "").upper(),
+            "trade_id": trade_id,
         })
     return out
 
