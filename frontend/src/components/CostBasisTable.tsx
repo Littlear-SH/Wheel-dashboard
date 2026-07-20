@@ -7,9 +7,9 @@ export default function CostBasisTable({ holdings }: { holdings: Holding[] }) {
     <div style={{ borderTop: "1px solid var(--line)", padding: "16px 20px 18px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
         <span style={{ font: "600 12px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
-          成本基础追踪{" "}
+          正股持有{" "}
           <span className="mono" style={{ fontSize: 10, color: "var(--dim)", fontWeight: 400 }}>
-            · 被指派持股 · CC 收租下移成本
+            · 成本基础 · CC 收租下移成本
           </span>
         </span>
         <span className="mono" style={{ fontSize: 10, color: "var(--mute)" }}>

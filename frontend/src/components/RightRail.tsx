@@ -1,13 +1,11 @@
-import type { Alert, Distribution, PremAccum } from "../types";
+import type { Distribution, PremAccum } from "../types";
 
 interface Props {
   premAccum: PremAccum;
-  alerts: Alert[];
-  alertCount: number;
   distributions: Distribution[];
 }
 
-export default function RightRail({ premAccum, alerts, alertCount, distributions }: Props) {
+export default function RightRail({ premAccum, distributions }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* premium accumulation */}
@@ -33,57 +31,6 @@ export default function RightRail({ premAccum, alerts, alertCount, distributions
         <div className="mono" style={{ marginTop: 8, fontSize: 10, color: "var(--mute)" }}>
           {premAccum.note}
         </div>
-      </div>
-
-      {/* take-profit alerts */}
-      <div style={{ padding: "16px 18px", flex: 1 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
-            止盈提醒
-          </span>
-          <span
-            className="mono"
-            style={{
-              fontSize: 9,
-              color: "var(--green)",
-              background: "#12261a",
-              border: "1px solid #1c3a26",
-              padding: "2px 6px",
-              borderRadius: 4,
-            }}
-          >
-            {alertCount} 待处理
-          </span>
-        </div>
-        {alerts.length === 0 && (
-          <div className="mono" style={{ marginTop: 11, fontSize: 10, color: "var(--mute)" }}>
-            暂无达到 50% 止盈线的合约
-          </div>
-        )}
-        {alerts.map((a, i) => (
-          <div
-            key={`${a.t}-${i}`}
-            style={{
-              marginTop: 11,
-              padding: "11px 12px",
-              background: "var(--panel-2)",
-              border: "1px solid var(--line)",
-              borderLeft: `2px solid ${a.accent}`,
-              borderRadius: 7,
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ font: "700 12px 'Space Grotesk'" }}>
-                {a.t}{" "}
-                <span className="mono" style={{ fontSize: 9.5, fontWeight: 400, color: "var(--mute)" }}>
-                  {a.contract}
-                </span>
-              </span>
-              <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: a.accent }}>{a.cap}</span>
-            </div>
-            <div className="mono" style={{ marginTop: 5, fontSize: 10, color: "var(--gray)" }}>{a.reason}</div>
-          </div>
-        ))}
       </div>
 
       {/* position distribution charts */}

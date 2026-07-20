@@ -73,12 +73,7 @@ export default function App() {
 
         <div className="deck-body">
           <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />
-          <RightRail
-            premAccum={data.premAccum}
-            alerts={data.alerts}
-            alertCount={data.alertCount}
-            distributions={data.distributions}
-          />
+          <RightRail premAccum={data.premAccum} distributions={data.distributions} />
         </div>
 
         <LeapTable leaps={data.leaps} />

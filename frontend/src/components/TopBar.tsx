@@ -66,12 +66,6 @@ export default function TopBar({ meta }: Props) {
           >
             固定 {meta.tpPct}%
           </span>
-          <span
-            className="mono"
-            style={{ fontSize: 9, color: "var(--dim)", letterSpacing: ".03em" }}
-          >
-            · ≥{meta.earlyFloorPct}% 高效则提前止盈 ★
-          </span>
         </div>
         <div
           style={{

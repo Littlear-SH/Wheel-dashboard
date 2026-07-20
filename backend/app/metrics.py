@@ -142,8 +142,9 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
         sig = _signal(cap, p.held, p.total_dte, dte_left)
         ev = pf.events.get(p.ticker)
 
-        # per-leg theta ($/day) — shown alongside delta in the table
-        theta_text = (f"Θ {_signed(p.theta)}/d" if p.theta is not None else "Θ —")
+        # per-leg delta / theta — shown in their own columns (Δ, Θ/日)
+        delta_text = f"{p.delta:.2f}" if p.delta is not None else "—"
+        theta_text = _signed(p.theta) if p.theta is not None else "—"
         theta_color = (GREEN if (p.theta or 0) >= 0 else RED) if p.theta is not None else GRAY
 
         has_event, ev_label = False, ""
@@ -158,18 +159,29 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
                 ev_color, ev_bg, ev_bd = GOLD, "#241d10", "#3a2f18"
 
         is_pmcc = p.strategy == "PMCC"
+        # group + badge by option role: 卖PUT / 备兑CALL (PMCC and naked flagged)
+        group = "卖PUT" if p.kind == "PUT" else "备兑CALL"
+        if p.kind == "PUT":
+            badge, b_col, b_bg, b_bd = "卖PUT", BLUE, "#12233a", "#1c3a5a"
+        elif is_pmcc:
+            badge, b_col, b_bg, b_bd = "PMCC", TEAL, "#0f2320", "#1a3a35"
+        elif not p.covered:
+            badge, b_col, b_bg, b_bd = "裸CALL", RED, "#2a1416", "#4a1d20"
+        else:
+            badge, b_col, b_bg, b_bd = "备兑", GREEN, "#12261a", "#1c3a26"
         qty = f" ×{p.contracts}" if p.contracts and p.contracts != 1 else ""
         contract_text = f"{p.kind} ${p.strike:g}{qty}"
         out.append({
             "t": p.ticker,
             "strat": p.strategy,
+            "group": group,
             "kind": p.kind,
             "hasEvent": has_event, "evLabel": ev_label,
             "evColor": ev_color, "evBg": ev_bg, "evBd": ev_bd,
-            "stratBadge": "PMCC" if is_pmcc else ("裸" if not p.covered else "WHEEL"),
-            "stratColor": TEAL if is_pmcc else BLUE,
-            "stratBg": "#0f2320" if is_pmcc else "#12233a",
-            "stratBd": "#1a3a35" if is_pmcc else "#1c3a5a",
+            "stratBadge": badge,
+            "stratColor": b_col,
+            "stratBg": b_bg,
+            "stratBd": b_bd,
             "kindColor": BLUE if p.kind == "PUT" else GREEN,
             "contractText": contract_text,
             "capW": f"{max(0.0, min(1.0, cap)) * 100:.4g}%",
@@ -191,7 +203,7 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
             "sigTxt": sig["sigTxt"], "sigBd": sig["sigBd"],
             "annText": (f"{ann * 100:.0f}%" if ann is not None else "—"),
             "annColor": GREEN if cap >= EARLY_FLOOR else SUB,
-            "deltaText": (f"Δ {p.delta:.2f}" if p.delta is not None else "Δ —"),
+            "deltaText": delta_text,
             "thetaText": theta_text, "thetaColor": theta_color,
             # numeric keys for client-side sorting
             "capNum": cap, "dteNum": (dte_left if dte_left is not None else 99999),
@@ -607,7 +619,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
         _premium_kpi(pf, b),
         {"label": "待止盈信号", "value": f"{tp_count} 合约",
-         "sub": "见右侧提醒 →", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
+         "sub": "见持仓表信号列", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
     ]
 
     def kind_color(contract: str) -> str:
@@ -624,8 +636,8 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
 
     strat_counts = {
         "全部": len(pf.positions),
-        "Wheel": wheel_n,
-        "PMCC": sum(1 for p in pf.positions if p.strategy == "PMCC"),
+        "卖PUT": sum(1 for p in pf.positions if p.kind == "PUT"),
+        "备兑CALL": sum(1 for p in pf.positions if p.kind == "CALL"),
     }
 
     return {

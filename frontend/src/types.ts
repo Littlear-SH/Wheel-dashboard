@@ -43,6 +43,7 @@ export interface Greek {
 export interface Position {
   t: string;
   strat: string;
+  group: string;
   kind: string;
   hasEvent: boolean;
   evLabel: string;

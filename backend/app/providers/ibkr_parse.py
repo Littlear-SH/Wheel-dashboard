@@ -160,11 +160,24 @@ def parse_portfolio(
             short_calls, near_long = [], []
 
         short_contracts = sum(abs(c["qty"]) for c in short_calls)
-        rep_short = short_calls[0] if short_calls else None  # for PMCC break-even
-        covered = rep_short is not None
+        # One decision for who covers the short calls — STOCK first (standard
+        # covered call), only falling back to the LEAP (PMCC) when there aren't
+        # enough shares. The LEAP is "covered" iff the short call is a PMCC leg.
+        if not short_calls:
+            short_strat, pmcc = None, False
+        elif shares >= 100 * short_contracts:            # fully covered by stock
+            short_strat, pmcc = "Wheel", False
+        elif leap_legs:                                  # covered by the LEAP
+            short_strat, pmcc = "PMCC", True
+        elif shares >= 100 * short_contracts * 0.5:      # partially stock-covered
+            short_strat, pmcc = "Wheel", False
+        else:
+            short_strat, pmcc = None, False              # naked
+        rep_short = short_calls[0] if pmcc else None
 
-        # all remaining long calls -> LEAP table (covered => PMCC)
+        # remaining long calls -> LEAP table (covered => PMCC; else pure long)
         for lg in (leap_legs + near_long):
+            covered = rep_short is not None
             leaps.append(LeapPosition(
                 ticker=sym, strike=lg["strike"], dte=lg["dte"],
                 cost=_total_credit(lg), now=_total_mark(lg),
@@ -175,14 +188,11 @@ def parse_portfolio(
                 short_mark=(rep_short["mkt"] * 100) if covered else None,
             ))
 
-        # short calls -> PMCC short leg / covered call / naked
+        # short calls -> covered call / PMCC short leg / naked
         if short_calls:
-            if leap_legs:
+            if short_strat:
                 for lg in short_calls:
-                    positions.append(_short_call(sym, lg, "PMCC", covered=True))
-            elif shares >= 100 * short_contracts * 0.5:  # backed by stock
-                for lg in short_calls:
-                    positions.append(_short_call(sym, lg, "Wheel", covered=True))
+                    positions.append(_short_call(sym, lg, short_strat, covered=True))
             else:
                 for lg in short_calls:
                     others.append(_other(lg, "裸 CALL"))

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Position } from "../types";
 
-const COLS = "104px 232px 96px 78px 104px 96px";
+const COLS = "104px 210px 92px 72px 100px 58px 72px";
 
 interface Props {
   positions: Position[];
@@ -12,14 +12,14 @@ interface Props {
 type SortKey = "标的" | "剩余DTE" | "收取%";
 
 export default function PositionsTable({ positions, counts, tpPct }: Props) {
-  const [strat, setStrat] = useState("全部");
+  const [group, setGroup] = useState("全部");
   const [sortKey, setSortKey] = useState<SortKey>("收取%");
   const [asc, setAsc] = useState(false);
-  const tabs = ["全部", "Wheel", "PMCC"];
+  const tabs = ["全部", "卖PUT", "备兑CALL"];
   const sortKeys: SortKey[] = ["标的", "剩余DTE", "收取%"];
 
   const rows = positions
-    .filter((p) => strat === "全部" || p.strat === strat)
+    .filter((p) => group === "全部" || p.group === group)
     .sort((a, b) => {
       let d = 0;
       if (sortKey === "标的") d = a.t.localeCompare(b.t);
@@ -57,11 +57,11 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
           </span>
           <div style={{ display: "flex", gap: 5 }}>
             {tabs.map((k) => {
-              const active = strat === k;
+              const active = group === k;
               return (
                 <button
                   key={k}
-                  onClick={() => setStrat(k)}
+                  onClick={() => setGroup(k)}
                   style={{
                     font: "600 10px 'JetBrains Mono'",
                     padding: "4px 10px",
@@ -111,7 +111,7 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
       </div>
 
       <div className="xscroll">
-        <div style={{ minWidth: 730 }}>
+        <div style={{ minWidth: 748 }}>
           <div
             className="mono"
             style={{
@@ -130,9 +130,8 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
             <span style={{ textAlign: "right" }}>已收 / 入场</span>
             <span style={{ textAlign: "right" }}>剩余 DTE</span>
             <span style={{ textAlign: "center" }}>信号</span>
-            <span style={{ textAlign: "right" }} title="每腿的 Delta 与 Theta(按 Black-Scholes 计算)">
-              Δ · Θ/日
-            </span>
+            <span style={{ textAlign: "right" }} title="每腿 Delta(Black-Scholes)">Δ</span>
+            <span style={{ textAlign: "right" }} title="每腿 Theta,$/日(卖方为正)">Θ/日</span>
           </div>
 
           {rows.map((p, i) => (
@@ -278,12 +277,11 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
                 </span>
               </div>
 
-              <div
-                style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}
-                title={p.annText !== "—" ? `年化 ${p.annText}` : undefined}
-              >
+              <div style={{ textAlign: "right" }}>
                 <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--sub)" }}>{p.deltaText}</span>
-                <span className="mono" style={{ fontSize: 10, color: p.thetaColor }}>{p.thetaText}</span>
+              </div>
+              <div style={{ textAlign: "right" }} title={p.annText !== "—" ? `年化 ${p.annText}` : undefined}>
+                <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: p.thetaColor }}>{p.thetaText}</span>
               </div>
             </div>
           ))}
