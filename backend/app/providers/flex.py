@@ -142,11 +142,18 @@ def parse_positions(xml: str) -> list[dict[str, Any]]:
     We fold lots that share a conid (or, lacking a conid, a description) into a
     single row: quantity sums, average price is size-weighted, unrealized P&L
     sums, and the mark is carried through.
+
+    Flex may emit both a per-position SUMMARY row and its component LOT rows
+    (the `levelOfDetail` attribute). Summing both would double-count, so when
+    any SUMMARY row is present we keep only SUMMARY rows.
     """
     root = ET.fromstring(xml)
+    els = list(root.iter("OpenPosition"))
+    if any((el.get("levelOfDetail") or "").upper() == "SUMMARY" for el in els):
+        els = [el for el in els if (el.get("levelOfDetail") or "").upper() == "SUMMARY"]
     agg: dict[str, dict[str, Any]] = {}
     order: list[str] = []
-    for el in root.iter("OpenPosition"):
+    for el in els:
         row = _norm_position(el)
         if row is None:
             continue
@@ -177,10 +184,13 @@ def diagnose_positions(xml: str) -> dict[str, Any]:
     attributes when options are present (to reveal real field names)."""
     root = ET.fromstring(xml)
     raw_by_cat: dict[str, int] = {}
+    by_lod: dict[str, int] = {}
     sample_opt: Optional[dict[str, str]] = None
     for el in root.iter("OpenPosition"):
         cat = (el.get("assetCategory") or "?").upper()
         raw_by_cat[cat] = raw_by_cat.get(cat, 0) + 1
+        lod = (el.get("levelOfDetail") or "—").upper()
+        by_lod[lod] = by_lod.get(lod, 0) + 1
         if cat in ("OPT", "FOP") and sample_opt is None:
             sample_opt = dict(el.attrib)
     parsed = parse_positions(xml)
@@ -188,6 +198,7 @@ def diagnose_positions(xml: str) -> dict[str, Any]:
     n_opt = sum(1 for p in parsed if p["asset_class"] == "OPT")
     return {
         "raw_by_category": raw_by_cat,
+        "raw_by_level_of_detail": by_lod,
         "parsed_stk": n_stk,
         "parsed_opt": n_opt,
         "parsed_total": len(parsed),

@@ -63,6 +63,7 @@ def main() -> None:
     diag = flex.diagnose_positions(xml)
     print("── Flex 诊断 ────────────────────────────────")
     print(f"  原始 OpenPosition 按类别: {diag['raw_by_category']}")
+    print(f"  按明细级别 levelOfDetail: {diag['raw_by_level_of_detail']}")
     print(f"  解析后: STK={diag['parsed_stk']}  OPT={diag['parsed_opt']}  "
           f"合计={diag['parsed_total']}")
     if diag["parsed_opt"] == 0 and diag["raw_by_category"].get("OPT"):
