@@ -160,8 +160,8 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     # cumulative realized curve over ALL trading days (the running equity line)
     cumulative = _cum_curve(sorted(by_day.items()))
 
-    # weekly profit sweep records (move a % of a profitable week into wheel)
-    sweeps = _weekly_sweeps(by_day, settings.sweep_ratio)
+    # high-water-mark profit sweep plan (move a % of profit above the baseline)
+    sweep = sweep_plan(sum(rps))
 
     # recent trade log (most recent first)
     log = sorted(trades, key=lambda t: t.get("trade_time") or "", reverse=True)[:80]
@@ -188,7 +188,7 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
         "bySymbol": by_symbol,
         "daily": daily,
         "cumulative": cumulative,
-        "sweeps": sweeps,
+        "sweep": sweep,
         "ledger": ledger,
         "hasData": bool(trades or pf.intraday),
     }
@@ -243,43 +243,66 @@ def _cum_curve(day_rows: list[tuple[str, float]]) -> dict[str, Any]:
     }
 
 
-def _weekly_sweeps(by_day: dict[str, float], ratio: float) -> dict[str, Any]:
-    """Group daily realized P&L into ISO weeks; suggest moving `ratio` of each
-    profitable week's net into the wheel account."""
-    weeks: dict[tuple[int, int], dict[str, Any]] = {}
-    for d, v in by_day.items():
-        try:
-            day = dt.date.fromisoformat(d)
-        except ValueError:
-            continue
-        iso = day.isocalendar()
-        key = (iso[0], iso[1])
-        w = weeks.setdefault(key, {"pnl": 0.0, "start": day, "end": day})
-        w["pnl"] += v
-        w["start"] = min(w["start"], day)
-        w["end"] = max(w["end"], day)
+def intraday_total_realized(pf: Portfolio) -> float:
+    """Total realized P&L on the intraday/hedge instruments (all history)."""
+    syms = settings.intraday_symbols
+    return sum(float(t.get("realized_pnl") or 0) for t in pf.trades
+               if (t.get("symbol") or "").upper() in syms)
 
-    rows = []
-    total_sweep = 0.0
-    total_profit = 0.0
-    for key in sorted(weeks, reverse=True):
-        w = weeks[key]
-        pnl = w["pnl"]
-        sweep = pnl * ratio if pnl > 0 else 0.0
-        total_sweep += sweep
-        if pnl > 0:
-            total_profit += pnl
-        rows.append({
-            "week": f"{w['start'].month}/{w['start'].day}–{w['end'].month}/{w['end'].day}",
-            "pnlText": _signed(pnl), "pnlColor": _pnl_color(pnl),
-            "sweepText": _signed(sweep) if sweep else "—",
-            "sweepColor": TEAL if sweep else MUTE,
-        })
+
+def sweep_state(total_realized: float) -> dict[str, float]:
+    """Core high-water-mark math (shared by the API and the confirm CLI).
+
+    account   = principal + total realized − total already withdrawn
+    baseline  = post-withdrawal balance after the last confirmed sweep
+                (or the principal if none) — it only ever ratchets up
+    eligible  = profit above the baseline (0 when under water)
+    suggested = ratio × eligible
+    """
+    from . import sweeps as store  # local import avoids a cycle at module load
+
+    principal = settings.intraday_principal
+    ratio = settings.sweep_ratio
+    confirmed = store.load()
+    total_withdrawn = sum(float(r.get("amount") or 0) for r in confirmed)
+    baseline = (float(confirmed[-1].get("baseline_after") or principal)
+                if confirmed else principal)
+    account = principal + total_realized - total_withdrawn
+    eligible = max(0.0, account - baseline)
+    suggested = eligible * ratio
     return {
-        "ratioPct": round(ratio * 100),
+        "principal": principal, "ratio": ratio, "account": account,
+        "baseline": baseline, "eligible": eligible, "suggested": suggested,
+        "total_withdrawn": total_withdrawn,
+    }
+
+
+def sweep_plan(total_realized: float) -> dict[str, Any]:
+    """View model for the sweep panel: the current suggestion + confirmed log."""
+    from . import sweeps as store
+
+    s = sweep_state(total_realized)
+    configured = s["principal"] > 0
+    rows = [{
+        "date": r.get("date", ""),
+        "amountText": _signed(float(r.get("amount") or 0)),
+        "accountText": _fmt_usd(float(r.get("account_before") or 0)),
+        "note": r.get("note", ""),
+    } for r in reversed(store.load())]
+    return {
+        "configured": configured,
+        "ratioPct": round(s["ratio"] * 100),
+        "principalText": _fmt_usd(s["principal"]),
+        "accountText": _fmt_usd(s["account"]),
+        "baselineText": _fmt_usd(s["baseline"]),
+        "eligibleText": _signed(s["eligible"]),
+        "suggestedText": _signed(s["suggested"]),
+        "suggestedColor": TEAL if s["suggested"] > 0 else MUTE,
+        "totalWithdrawnText": _fmt_usd(s["total_withdrawn"]),
         "rows": rows[:16],
-        "totalSweepText": _signed(total_sweep),
-        "totalProfitText": _signed(total_profit),
+        "hint": ("在净值高于基线时,把盈利的一部分转入 Wheel 账户后,用 "
+                 "python -m app.confirm_sweep 确认" if configured
+                 else "设置 WHEELDECK_INTRADAY_PRINCIPAL=本金 后启用"),
     }
 
 

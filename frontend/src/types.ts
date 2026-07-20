@@ -256,18 +256,24 @@ export interface CumulativeCurve {
 }
 
 export interface SweepRow {
-  week: string;
-  pnlText: string;
-  pnlColor: string;
-  sweepText: string;
-  sweepColor: string;
+  date: string;
+  amountText: string;
+  accountText: string;
+  note: string;
 }
 
-export interface Sweeps {
+export interface Sweep {
+  configured: boolean;
   ratioPct: number;
+  principalText: string;
+  accountText: string;
+  baselineText: string;
+  eligibleText: string;
+  suggestedText: string;
+  suggestedColor: string;
+  totalWithdrawnText: string;
   rows: SweepRow[];
-  totalSweepText: string;
-  totalProfitText: string;
+  hint: string;
 }
 
 export interface IntradayBySymbol {
@@ -302,7 +308,7 @@ export interface IntradayDeck {
   bySymbol: IntradayBySymbol[];
   daily: DailyChart;
   cumulative: CumulativeCurve;
-  sweeps: Sweeps;
+  sweep: Sweep;
   ledger: IntradayLedgerRow[];
   hasData: boolean;
 }

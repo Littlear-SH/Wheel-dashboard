@@ -3,7 +3,7 @@ import type {
   IntradayStat,
   DailyChart,
   CumulativeCurve,
-  Sweeps,
+  Sweep,
 } from "../types";
 import { KpiStrip } from "./Strips";
 
@@ -83,35 +83,63 @@ function DailyPanel({ daily }: { daily: DailyChart }) {
   );
 }
 
-function SweepPanel({ sweeps }: { sweeps: Sweeps }) {
+function SweepStat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <span className="mono" style={{ fontSize: 8.5, color: "var(--mute)", letterSpacing: ".04em", textTransform: "uppercase" }}>{label}</span>
+      <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: color ?? "var(--sub)" }}>{value}</span>
+    </div>
+  );
+}
+
+function SweepPanel({ sweep }: { sweep: Sweep }) {
   return (
     <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-        <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
-          周度盈利归集 · {sweeps.ratioPct}%→Wheel
-        </span>
-      </div>
-      <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", gap: 8 }}>
-        <span className="mono" style={{ fontSize: 9.5, color: "var(--mute)" }}>
-          累计应归集 <span style={{ color: "var(--teal)", fontWeight: 600 }}>{sweeps.totalSweepText}</span>
-        </span>
-        <span className="mono" style={{ fontSize: 9.5, color: "var(--dim)" }}>盈利周合计 {sweeps.totalProfitText}</span>
-      </div>
-      <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 7, maxHeight: 210, overflowY: "auto" }}>
-        <div className="mono" style={{ display: "grid", gridTemplateColumns: "1fr 84px 84px", fontSize: 8.5, color: "var(--dim)", textTransform: "uppercase", letterSpacing: ".04em", paddingBottom: 4, borderBottom: "1px solid var(--line-2)" }}>
-          <span>周</span>
-          <span style={{ textAlign: "right" }}>本周盈亏</span>
-          <span style={{ textAlign: "right" }}>应转入</span>
-        </div>
-        {sweeps.rows.map((r, i) => (
-          <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 84px 84px", alignItems: "baseline" }}>
-            <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{r.week}</span>
-            <span className="mono" style={{ fontSize: 11, textAlign: "right", fontWeight: 600, color: r.pnlColor }}>{r.pnlText}</span>
-            <span className="mono" style={{ fontSize: 11, textAlign: "right", fontWeight: 600, color: r.sweepColor }}>{r.sweepText}</span>
+      <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+        盈利归集 · 高水位 {sweep.ratioPct}%→Wheel
+      </span>
+
+      {!sweep.configured ? (
+        <div className="mono" style={{ marginTop: 10, fontSize: 10, color: "var(--mute)", lineHeight: 1.6 }}>{sweep.hint}</div>
+      ) : (
+        <>
+          {/* headline: suggested transfer now */}
+          <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
+            <span className="mono" style={{ fontSize: 10, color: "var(--mute)" }}>建议转入 Wheel</span>
+            <span className="mono" style={{ fontSize: 20, fontWeight: 600, color: sweep.suggestedColor }}>{sweep.suggestedText}</span>
           </div>
-        ))}
-        {sweeps.rows.length === 0 && <div className="mono" style={{ fontSize: 10.5, color: "var(--mute)" }}>暂无完整交易周</div>}
-      </div>
+
+          <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 12px" }}>
+            <SweepStat label="当前账户" value={sweep.accountText} color="var(--text)" />
+            <SweepStat label="高水位基线" value={sweep.baselineText} />
+            <SweepStat label="可提盈利" value={sweep.eligibleText} color={sweep.suggestedColor} />
+            <SweepStat label="累计已归集" value={sweep.totalWithdrawnText} color="var(--teal)" />
+          </div>
+
+          <div className="mono" style={{ marginTop: 12, fontSize: 8.5, color: "var(--dim)", lineHeight: 1.6 }}>
+            {sweep.hint}
+          </div>
+
+          {sweep.rows.length > 0 && (
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line-2)" }}>
+              <div className="mono" style={{ fontSize: 8.5, color: "var(--mute)", textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 7 }}>
+                已确认归集
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 150, overflowY: "auto" }}>
+                {sweep.rows.map((r, i) => (
+                  <div key={i} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                    <span className="mono" style={{ fontSize: 10, color: "var(--gray)" }}>
+                      {r.date}
+                      {r.note ? <span style={{ color: "var(--dim)", marginLeft: 5 }}>{r.note}</span> : null}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: "var(--teal)" }}>{r.amountText}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -275,7 +303,7 @@ export default function IntradayDeck({ data }: { data: IntradayData }) {
         <div style={{ display: "flex", flexDirection: "column" }}>
           <CumulativePanel cum={data.cumulative} />
           <DailyPanel daily={data.daily} />
-          <SweepPanel sweeps={data.sweeps} />
+          <SweepPanel sweep={data.sweep} />
           <div style={{ padding: "16px 18px" }}>
             <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
               按标的已实现盈亏

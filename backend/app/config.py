@@ -54,8 +54,11 @@ class Settings:
                       "GC,MGC,SI,SIL,HG,MHG").upper().replace(" ", "").split(",")  # metals
         if s)
 
-    # Weekly profit sweep: fraction of a profitable week's intraday P&L to move
-    # into the wheel account. Shown as a suggested-transfer record.
+    # Profit sweep (high-water-mark): starting capital of the intraday account
+    # and the fraction of profit-above-baseline to move into the wheel account.
+    # Only profit above the ratcheting high-water baseline is eligible; after a
+    # confirmed withdrawal the baseline rises to the post-withdrawal balance.
+    intraday_principal: float = float(os.getenv("WHEELDECK_INTRADAY_PRINCIPAL", "0") or 0)
     sweep_ratio: float = float(os.getenv("WHEELDECK_SWEEP_RATIO", "0.5") or 0.5)
 
 
