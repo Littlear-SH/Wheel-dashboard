@@ -12,8 +12,15 @@ cd "$(dirname "$0")/backend"
 PY=".venv/bin/python"
 [ -x "$PY" ] || PY="python3"
 
-# load creds/config from backend/.env if present
-if [ -f .env ]; then set -a; . ./.env; set +a; fi
+# load creds/config from backend/.env (only KEY=VALUE lines; never executes)
+if [ -f .env ]; then
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    case "$_line" in
+      '' | '#'*) ;;          # skip blanks / comments
+      *=*) export "$_line" ;; # KEY=VALUE
+    esac
+  done < .env
+fi
 
 fail=0
 
