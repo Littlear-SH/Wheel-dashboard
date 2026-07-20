@@ -36,9 +36,9 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
               "DAYS_7": "近 7 天", "YEAR_TO_DATE": "年初至今",
               "MONTH_TO_DATE": "本月至今"}.get(raw.get("period", ""), raw.get("period", ""))
 
-    # ---- realized ledger, aggregated by (date, symbol) ----
-    agg: dict[tuple[str, str], dict[str, float]] = defaultdict(
-        lambda: {"pnl": 0.0, "legs": 0})
+    # ---- realized premium, aggregated by symbol (每个标的 · 权利金收取) ----
+    agg: dict[str, dict[str, float]] = defaultdict(
+        lambda: {"pnl": 0.0, "legs": 0, "last": ""})
     by_day: dict[str, float] = defaultdict(float)
     by_symbol: dict[str, float] = defaultdict(float)  # realized OPT premium per name
     realized_window = 0.0
@@ -53,8 +53,11 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
             continue
         d = _date(t.get("trade_time", ""))
         sym = t.get("symbol", "?")
-        agg[(d, sym)]["pnl"] += rp
-        agg[(d, sym)]["legs"] += 1
+        a = agg[sym]
+        a["pnl"] += rp
+        a["legs"] += 1
+        if d > a["last"]:
+            a["last"] = d
         by_day[d] += rp
         by_symbol[sym] += rp
         realized_window += rp
@@ -65,20 +68,19 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
         except ValueError:
             pass
 
-    rows = sorted(agg.items(), key=lambda kv: kv[0][0], reverse=True)[:_LEDGER_MAX]
+    # one row per name, biggest premium first
+    rows = sorted(agg.items(), key=lambda kv: kv[1]["pnl"], reverse=True)[:_LEDGER_MAX]
     ledger: list[LedgerEntry] = []
-    for (d, sym), v in rows:
+    for sym, v in rows:
         pnl = v["pnl"] + 0.0 or 0.0  # normalize -0.0
-        v["pnl"] = pnl
-        win = pnl >= 0
         ledger.append(LedgerEntry(
-            date=d[5:],  # MM-DD
+            date=(v["last"] or "")[5:],  # MM-DD of the latest close
             ticker=sym,
-            contract=f"{v['legs']} 笔",
-            action="平仓获利" if win else "平仓止损",
-            action_type="止盈" if win else "止损",
+            contract=f"{int(v['legs'])} 笔",
+            action="",
+            action_type="止盈" if pnl >= 0 else "止损",
             held="—",
-            premium=round(v["pnl"], 0),
+            premium=round(pnl, 0),
             annualized="—",
         ))
 

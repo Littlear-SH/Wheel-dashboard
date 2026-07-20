@@ -215,8 +215,14 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
         ac = "OPT" if asset in ("OPT", "FOP") else ("STK" if asset in ("STK", "ETF", "FUND") else asset)
         dt_raw = el.get("dateTime") or el.get("tradeDate") or ""
         trade_time = _iso(dt_raw)
+        # options: use the underlying ticker (symbol is the OCC contract string),
+        # so realized premium aggregates per name and matches the stock lot.
+        if asset in ("OPT", "FOP"):
+            symbol = el.get("underlyingSymbol") or el.get("symbol") or "?"
+        else:
+            symbol = el.get("symbol") or el.get("underlyingSymbol") or "?"
         out.append({
-            "symbol": el.get("symbol") or el.get("underlyingSymbol") or "?",
+            "symbol": symbol,
             "sec_type": ac,
             "side": (el.get("buySell") or "").upper(),
             "size": abs(_f(el, "quantity")),
