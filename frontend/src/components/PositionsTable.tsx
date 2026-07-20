@@ -1,0 +1,245 @@
+import { useState } from "react";
+import type { Position } from "../types";
+
+const COLS = "104px 252px 96px 84px 108px 62px";
+
+interface Props {
+  positions: Position[];
+  counts: Record<string, number>;
+  tpPct: number;
+}
+
+export default function PositionsTable({ positions, counts, tpPct }: Props) {
+  const [strat, setStrat] = useState("全部");
+  const rows = positions.filter((p) => strat === "全部" || p.strat === strat);
+  const tabs = ["全部", "Wheel", "PMCC"];
+
+  return (
+    <div style={{ borderRight: "1px solid var(--line)" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "14px 20px 10px",
+          flexWrap: "wrap",
+          gap: 10,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span style={{ font: "600 12px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+            权利金持仓{" "}
+            <span className="mono" style={{ color: "var(--dim)", fontWeight: 400 }}>
+              · {rows.length} 合约
+            </span>
+          </span>
+          <div style={{ display: "flex", gap: 5 }}>
+            {tabs.map((k) => {
+              const active = strat === k;
+              return (
+                <button
+                  key={k}
+                  onClick={() => setStrat(k)}
+                  style={{
+                    font: "600 10px 'JetBrains Mono'",
+                    padding: "4px 10px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    background: active ? "#12233a" : "#12181f",
+                    color: active ? "var(--blue)" : "var(--gray)",
+                    border: `1px solid ${active ? "#1c3a5a" : "var(--border)"}`,
+                  }}
+                >
+                  {k} {counts[k] ?? 0}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5, font: "400 9.5px 'JetBrains Mono'", color: "var(--mute)" }}>
+            <span style={{ width: 10, height: 0, borderTop: "1px dashed rgba(255,255,255,.5)" }} />
+            {tpPct}% 止盈线
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: 5, font: "400 9.5px 'JetBrains Mono'", color: "var(--mute)" }}>
+            <span style={{ width: 2, height: 10, background: "var(--gold)" }} />
+            时间进度
+          </span>
+        </div>
+      </div>
+
+      <div className="xscroll">
+        <div style={{ minWidth: 706 }}>
+          <div
+            className="mono"
+            style={{
+              display: "grid",
+              gridTemplateColumns: COLS,
+              padding: "0 20px 8px",
+              fontSize: 9.5,
+              color: "var(--dim)",
+              letterSpacing: ".04em",
+              textTransform: "uppercase",
+              borderBottom: "1px solid var(--line)",
+            }}
+          >
+            <span>标的 / 合约</span>
+            <span>权利金收取进度</span>
+            <span style={{ textAlign: "right" }}>已收 / 入场</span>
+            <span style={{ textAlign: "right" }}>时间</span>
+            <span style={{ textAlign: "center" }}>信号</span>
+            <span style={{ textAlign: "right" }}>年化 · Δ</span>
+          </div>
+
+          {rows.map((p, i) => (
+            <div
+              key={`${p.t}-${p.contractText}-${i}`}
+              style={{
+                display: "grid",
+                gridTemplateColumns: COLS,
+                padding: "13px 20px",
+                borderBottom: "1px solid var(--line-2)",
+                alignItems: "center",
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <span style={{ font: "700 14px 'Space Grotesk'" }}>{p.t}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                  <span className="mono" style={{ fontSize: 10, color: p.kindColor }}>{p.contractText}</span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 7.5,
+                      fontWeight: 600,
+                      letterSpacing: ".05em",
+                      padding: "1px 4px",
+                      borderRadius: 3,
+                      background: p.stratBg,
+                      color: p.stratColor,
+                      border: `1px solid ${p.stratBd}`,
+                    }}
+                  >
+                    {p.stratBadge}
+                  </span>
+                  {p.hasEvent && (
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 7.5,
+                        fontWeight: 600,
+                        padding: "1px 4px",
+                        borderRadius: 3,
+                        background: p.evBg,
+                        color: p.evColor,
+                        border: `1px solid ${p.evBd}`,
+                      }}
+                    >
+                      {p.evLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ paddingRight: 16 }}>
+                <div
+                  style={{
+                    position: "relative",
+                    height: 22,
+                    borderRadius: 6,
+                    background: "var(--line-2)",
+                    overflow: "hidden",
+                    border: "1px solid #1a222b",
+                  }}
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: p.capW,
+                      background: p.capColor,
+                      borderRadius: "5px 0 0 5px",
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: p.tpLineW,
+                      top: 0,
+                      bottom: 0,
+                      width: 0,
+                      borderLeft: "1px dashed rgba(255,255,255,.45)",
+                      zIndex: 2,
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: p.timeW,
+                      top: -1,
+                      bottom: -1,
+                      width: 2,
+                      background: "var(--gold)",
+                      zIndex: 3,
+                    }}
+                  />
+                  <span
+                    className="mono"
+                    style={{
+                      position: "absolute",
+                      left: 8,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: p.capTextColor,
+                      zIndex: 4,
+                    }}
+                  >
+                    {p.capText}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
+                <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: p.collectedColor }}>
+                  {p.collectedText}
+                </span>
+                <span className="mono" style={{ fontSize: 9.5, color: "var(--mute)" }}>入场 {p.entryText}</span>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
+                <span className="mono" style={{ fontSize: 12, color: "var(--sub)" }}>{p.timeText}</span>
+                <span className="mono" style={{ fontSize: 9.5, color: p.dteColor }}>{p.dteLeftText}</span>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "center" }}>
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 600,
+                    padding: "5px 10px",
+                    borderRadius: 6,
+                    background: p.sigBg,
+                    color: p.sigTxt,
+                    border: `1px solid ${p.sigBd}`,
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {p.sigLabel}
+                </span>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, textAlign: "right" }}>
+                <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: p.annColor }}>{p.annText}</span>
+                <span className="mono" style={{ fontSize: 9.5, color: "var(--gray)" }}>{p.deltaText}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

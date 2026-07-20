@@ -1,0 +1,90 @@
+:root {
+  --bg: #15191f;
+  --panel: #0b0f14;
+  --panel-2: #0e141b;
+  --line: #171e26;
+  --line-2: #12181f;
+  --border: #1c242e;
+  --text: #e6edf3;
+  --sub: #c4cdd6;
+  --gray: #8b96a2;
+  --mute: #6b7783;
+  --dim: #556170;
+  --green: #3fb950;
+  --red: #f85149;
+  --gold: #d9a441;
+  --teal: #2bb3a3;
+  --blue: #4a9eff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--blue);
+  text-decoration: none;
+}
+a:hover {
+  color: #7dbcff;
+}
+
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* page shell */
+.page {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+
+.deck {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.loading,
+.errbox {
+  padding: 80px;
+  text-align: center;
+  color: var(--mute);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+}
+.errbox {
+  color: var(--red);
+}
+
+/* main body: positions table + right rail */
+.deck-body {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+}
+
+@media (max-width: 900px) {
+  .deck-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* generic scroll wrapper so wide tables never break the page layout */
+.xscroll {
+  overflow-x: auto;
+}

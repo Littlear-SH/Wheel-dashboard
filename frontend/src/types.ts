@@ -1,0 +1,203 @@
+// View-model types mirroring the backend build_dashboard() response.
+
+export interface Meta {
+  source: string;
+  accountId: string;
+  status: string;
+  tpPct: number;
+  tpPresets: number[];
+  warning?: string;
+}
+
+export interface Kpi {
+  label: string;
+  value: string;
+  sub: string;
+  subColor: string;
+  color: string;
+  bg: string;
+}
+
+export interface StratAlloc {
+  name: string;
+  sub: string;
+  mainLabel: string;
+  main: string;
+  foot: string;
+  color: string;
+  pct: string;
+  pctW: string;
+  coverLabel: string;
+  coverW: string;
+  coverColor: string;
+}
+
+export interface Greek {
+  label: string;
+  value: string;
+  sub: string;
+  color: string;
+}
+
+export interface Position {
+  t: string;
+  strat: string;
+  kind: string;
+  hasEvent: boolean;
+  evLabel: string;
+  evColor: string;
+  evBg: string;
+  evBd: string;
+  stratBadge: string;
+  stratColor: string;
+  stratBg: string;
+  stratBd: string;
+  kindColor: string;
+  contractText: string;
+  capW: string;
+  capColor: string;
+  capText: string;
+  capTextColor: string;
+  tpLineW: string;
+  timeW: string;
+  collectedText: string;
+  collectedColor: string;
+  entryText: string;
+  timeText: string;
+  dteLeftText: string;
+  dteColor: string;
+  sigLabel: string;
+  sigBg: string;
+  sigTxt: string;
+  sigBd: string;
+  annText: string;
+  annColor: string;
+  deltaText: string;
+}
+
+export interface Alert {
+  t: string;
+  contract: string;
+  cap: string;
+  accent: string;
+  reason: string;
+}
+
+export interface EventItem {
+  t: string;
+  icon: string;
+  type: string;
+  day: number;
+  tag: string;
+  note: string;
+  accent: string;
+}
+
+export interface Leap {
+  t: string;
+  contract: string;
+  meta: string;
+  cost: string;
+  now: string;
+  pl: string;
+  plColor: string;
+  plW: string;
+  extrinsic: string;
+  theta: string;
+  roll: boolean;
+  rollColor: string;
+  dteColor: string;
+  covered: boolean;
+  uncovered: boolean;
+  tag: string;
+  tagBg: string;
+  tagTx: string;
+  tagBd: string;
+  shText: string;
+  shColor: string;
+  sigL: string;
+  sigBg: string;
+  sigTx: string;
+  sigBd: string;
+  beText: string;
+  safeL: string;
+  safeBg: string;
+  safeTx: string;
+  safeBd: string;
+}
+
+export interface Holding {
+  t: string;
+  sh: string;
+  origText: string;
+  effText: string;
+  perShText: string;
+  collectedText: string;
+  lastText: string;
+  barW: string;
+  barColor: string;
+  barLabel: string;
+  statusL: string;
+  statusBg: string;
+  statusTx: string;
+  statusBd: string;
+  beText: string;
+}
+
+export interface Equity {
+  eqLine: string;
+  premLine: string;
+  eqArea: string;
+  months: string[];
+  grid: { y: number }[];
+  eqLabel: string;
+  premLabel: string;
+}
+
+export interface LedgerRow {
+  date: string;
+  t: string;
+  contract: string;
+  act: string;
+  type: string;
+  held: string;
+  kindColor: string;
+  actColor: string;
+  prem: string;
+  premColor: string;
+  ann: string;
+}
+
+export interface ApiRow {
+  f: string;
+  d: string;
+  tradier: string;
+  ib: string;
+  src: string;
+}
+
+export interface PremAccum {
+  ytd: string;
+  bars: { h: string; color: string }[];
+  monthDelta: string;
+  target: string;
+}
+
+export interface Dashboard {
+  meta: Meta;
+  kpis: Kpi[];
+  stratAlloc: StratAlloc[];
+  greeks: Greek[];
+  positions: Position[];
+  posCount: number;
+  stratCounts: Record<string, number>;
+  premAccum: PremAccum;
+  alerts: Alert[];
+  alertCount: number;
+  events: EventItem[];
+  leaps: Leap[];
+  holdings: Holding[];
+  equity: Equity;
+  ledger: LedgerRow[];
+  apiRows: ApiRow[];
+}
