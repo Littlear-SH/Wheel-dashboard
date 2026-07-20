@@ -57,12 +57,13 @@ longs). It's deliberately conservative — genuine multi-leg structures go to
 Exact from the snapshot (drives the core view): entry credit, current mark,
 **captured-%**, take-profit signal, unrealized P&L, break-even, cost basis.
 
-Not in a positions snapshot, shown as **待接入** until a data source is wired:
-per-position **days held / annualized / efficiency×** (needs the opening trade
-date), portfolio **Greeks** (needs a market-data/greeks feed), and the
-**premium ledger / equity curve** (accumulate going forward — see below). This
-matches the request to track *current positions and future flows* rather than
-reconstructing deep history.
+With the **trade blotter** overlaid (`data/ibkr_trades.json`, see below):
+realized-premium **ledger**, **本月 / 窗口 已实现权利金** (option-only), and an
+**approximate days-held** per position → annualized / efficiency× (flagged `~`,
+matched by symbol from the most recent opening fill).
+
+Still **待接入**: portfolio **Greeks** (needs a market-data/greeks feed). The
+equity curve accumulates going forward (see below).
 
 ## Quick start (mock data, zero broker setup)
 
@@ -99,10 +100,25 @@ positions plus account summary/balances. Generate it two ways:
 - **From the live gateway** — use `WHEELDECK_PROVIDER=ibkr` instead (below); no
   file needed.
 
-> **Privacy:** `ibkr_snapshot.json` holds your live brokerage positions and is
-> **git-ignored** — it is never committed. Only `ibkr_snapshot.example.json`
-> (sanitized) is in the repo. The container is ephemeral, so regenerate the
-> snapshot per session, or run the live gateway.
+### Trade blotter (realized premium + days-held)
+
+Overlay `backend/data/ibkr_trades.json` (a `get_account_trades` dump) to light
+up realized-premium flows:
+
+```bash
+python -m app.refresh_trades raw_trades.json --period DAYS_30
+```
+
+It adds: the **realized-premium ledger** (real closed-trade P&L, aggregated by
+date × symbol, option-only), **本月 / 窗口 已实现权利金** KPIs, and an
+**approximate days-held** per position (matched by symbol from the most recent
+opening fill — flagged `~`, since the blotter carries no strike/expiry). Realized
+figures count option premium only; stock/ETF P&L is excluded.
+
+> **Privacy:** `ibkr_snapshot.json` and `ibkr_trades.json` hold your live
+> brokerage data and are **git-ignored** — never committed. Only
+> `ibkr_snapshot.example.json` (sanitized) is in the repo. The container is
+> ephemeral, so regenerate per session, or run the live gateway.
 
 ## Connecting your real IBKR account (live gateway)
 
@@ -152,8 +168,9 @@ trade blotter below.
 
 ## Roadmap
 
-- **Trade-blotter ingestion** — attribute opening trades to positions for exact
-  days-held / annualized / efficiency×, and realized-premium ledger entries.
+- **Exact trade attribution** — the blotter matches by symbol only (no
+  strike/expiry), so days-held is approximate (`~`). Contract-level matching
+  (via IBKR Flex/execDetails with conid) would make held / annualized exact.
 - **Greeks feed** — populate the portfolio Greeks strip from a market-data source.
 - One-click roll / take-profit order tickets via the IBKR order API.
 - The watchlist screen (covered-call & cash-secured-put candidates) from the design.

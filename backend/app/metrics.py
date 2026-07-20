@@ -143,13 +143,14 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
         ev = pf.events.get(p.ticker)
 
         # ---- efficiency reference (unit-time premium) ----
+        approx = "~" if p.held_approx else ""
         if p.held and p.held > 0:
             per_day = captured / p.held
-            per_day_text = f"{_signed(per_day)}/天"
-            per_day_label = "日均已收"
+            per_day_text = f"{approx}{_signed(per_day)}/天"
+            per_day_label = "日均已收(约)" if p.held_approx else "日均已收"
             per_day_color = GREEN if per_day >= 0 else RED
             vel_disp = cap / (p.held / p.total_dte) if (p.total_dte and cap > 0) else 0.0
-            eff_text = f"{vel_disp:.1f}×"
+            eff_text = f"{approx}{vel_disp:.1f}×"
             eff_color = GREEN if vel_disp >= EARLY_VELOCITY else (TEAL if vel_disp >= 1 else GRAY)
         else:
             # live snapshot: today's P&L is the best unit-time datum available
@@ -202,8 +203,8 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
             "collectedText": f"+${captured:,.0f}" if captured >= 0 else f"-${abs(captured):,.0f}",
             "collectedColor": GREEN if captured >= 0 else RED,
             "entryText": f"${p.entry:,.0f}",
-            "timeText": (f"{p.held}/{p.total_dte}d" if p.held is not None and p.total_dte
-                         else "—"),
+            "timeText": (f"{'~' if p.held_approx else ''}持有{p.held}d"
+                         if p.held is not None and p.total_dte else "—"),
             "dteLeftText": (f"DTE {dte_left}" if dte_left is not None else "—"),
             "dteColor": GOLD if (dte_left is not None and dte_left <= MANAGE_DTE) else MUTE,
             "sigLabel": sig["sigLabel"], "sigBg": sig["sigBg"],
@@ -435,6 +436,36 @@ def _prem_bars(series: list[tuple[str, float, float]]) -> list[dict[str, str]]:
     return bars
 
 
+def _premium_kpi(pf: Portfolio, b: Any) -> dict[str, Any]:
+    """The '权利金 · 本月' KPI — real realized from the blotter when available."""
+    if pf.has_trades:
+        color = GREEN if pf.realized_month >= 0 else RED
+        return {"label": "权利金 · 本月(已实现)", "value": _signed(pf.realized_month),
+                "sub": f"{pf.realized_period} {_signed(pf.realized_window)}",
+                "subColor": color, "color": color, "bg": "#0e1a12"}
+    if b.premium_month:
+        return {"label": "权利金 · 本月", "value": _signed(b.premium_month),
+                "sub": f"YTD {_fmt_usd(b.premium_ytd)}", "subColor": GREEN,
+                "color": GREEN, "bg": "#0b0f14"}
+    return {"label": "权利金 · 本月", "value": "待接入", "sub": "由平仓成交累计",
+            "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
+
+
+def _bars_from_values(vals: list[float]) -> list[dict[str, str]]:
+    """Turn a list of daily realized-premium values into sparkline bars."""
+    vals = vals[-7:]
+    if not vals:
+        return []
+    lo, hi = min(vals + [0.0]), max(vals + [0.0])
+    rng = (hi - lo) or 1.0
+    bars = []
+    for i, v in enumerate(vals):
+        frac = i / max(len(vals) - 1, 1)
+        color = GREEN if frac >= 0.7 else ("#2a5a3a" if frac >= 0.45 else "#1c3a26")
+        bars.append({"h": f"{max((v - lo) / rng * 100, 8):.0f}%", "color": color})
+    return bars
+
+
 API_ROWS = [
     {"f": "现价 Last", "d": "标的最新成交价", "tradier": "quotes.last",
      "ib": "reqMktData → LAST", "src": "行情快照"},
@@ -470,6 +501,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     if pf.equity_history:  # demo carries its own monthly history
         series = [(h[0], h[1], h[2]) for h in pf.equity_history]
         eq_name, prem_name = "账户权益", "累计权利金"
+        prem_bars = _prem_bars(series)
         prem_head_label = "YTD"
         prem_head = _fmt_usd(b.premium_ytd)
         prem_note = f"本月 {_signed(b.premium_month)} · 目标 {_fmt_usd(pf.premium_target)}"
@@ -477,10 +509,17 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         pts = history.record(dt.date.today().isoformat(), b.portfolio_value, prem_open)
         series = [(_mmdd(p["date"]), float(p["nlv"]), float(p["prem"])) for p in pts]
         eq_name, prem_name = "账户权益", "期权权利金(在场)"
-        prem_head_label = "期权权利金 · 在场浮动"
-        prem_head = _signed(prem_open)
-        prem_note = (f"较上次快照 {_signed(series[-1][2] - series[-2][2])}"
-                     if len(series) >= 2 else "多记录几天后开始绘制 · 已实现流水待接入成交")
+        if pf.has_trades:  # real realized premium from the trade blotter
+            prem_bars = _bars_from_values([v for _, v in pf.realized_bars])
+            prem_head_label = f"已实现 · {pf.realized_period}"
+            prem_head = _signed(pf.realized_window)
+            prem_note = f"本月 {_signed(pf.realized_month)} · 平仓成交累计"
+        else:
+            prem_bars = _prem_bars(series)
+            prem_head_label = "期权权利金 · 在场浮动"
+            prem_head = _signed(prem_open)
+            prem_note = (f"较上次快照 {_signed(series[-1][2] - series[-2][2])}"
+                         if len(series) >= 2 else "多记录几天后开始绘制 · 已实现流水待接入成交")
     equity = _equity(series, eq_name, prem_name, b.portfolio_value)
 
     alerts = [{
@@ -542,10 +581,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         {"label": "可用资金", "value": _fmt_usd(b.cash),
          "sub": f"购买力 {_fmt_usd(b.buying_power)}" if b.buying_power else "现金",
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
-        {"label": "权利金 · 本月", "value": (_signed(b.premium_month) if b.premium_month else "待接入"),
-         "sub": (f"YTD {_fmt_usd(b.premium_ytd)}" if b.premium_ytd else "由平仓成交累计"),
-         "subColor": GREEN if b.premium_month else MUTE,
-         "color": GREEN if b.premium_month else MUTE, "bg": "#0b0f14"},
+        _premium_kpi(pf, b),
         {"label": "待止盈信号", "value": f"{tp_count} 合约",
          "sub": "见右侧提醒 →", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
     ]
@@ -592,7 +628,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "premAccum": {
             "headline": prem_head,
             "headlineLabel": prem_head_label,
-            "bars": _prem_bars(series),
+            "bars": prem_bars,
             "note": prem_note,
         },
         "alerts": alerts,

@@ -25,3 +25,4 @@ dist/
 # Real IBKR snapshot (contains live brokerage positions — do NOT commit)
 backend/data/ibkr_snapshot.json
 backend/data/history.jsonl
+backend/data/ibkr_trades.json

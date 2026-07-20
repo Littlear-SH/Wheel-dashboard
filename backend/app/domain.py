@@ -38,6 +38,7 @@ class OptionPosition:
     covered: bool = True            # short CALL backed by shares / a LEAP
     unrealized_pnl: float = 0.0
     daily_pnl: float = 0.0          # today's P&L on this leg (≈ today's decay)
+    held_approx: bool = False       # days-held came from trade-blotter matching
 
 
 @dataclass
@@ -148,3 +149,9 @@ class Portfolio:
     premium_target: float = 1500.0
     # portfolio Greeks, when a market-data source provides them (else None)
     greeks_available: bool = True
+    # realized-premium summary from the trade blotter (0 / empty when absent)
+    has_trades: bool = False
+    realized_month: float = 0.0                    # current-calendar-month realized P&L
+    realized_window: float = 0.0                   # realized P&L over the blotter window
+    realized_period: str = ""                      # e.g. "近 30 天"
+    realized_bars: list[tuple[str, float]] = field(default_factory=list)  # (date, daily realized)

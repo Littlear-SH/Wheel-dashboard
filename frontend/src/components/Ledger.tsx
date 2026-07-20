@@ -27,7 +27,7 @@ export default function Ledger({ ledger }: { ledger: LedgerRow[] }) {
   const [act, setAct] = useState("全部");
 
   const tickers = ["全部", ...Array.from(new Set(ledger.map((l) => l.t)))];
-  const actions = ["全部", "止盈", "到期", "滚仓", "21天"];
+  const actions = ["全部", ...Array.from(new Set(ledger.map((l) => l.type)))];
   const rows = ledger.filter(
     (l) => (ticker === "全部" || l.t === ticker) && (act === "全部" || l.type === act),
   );
