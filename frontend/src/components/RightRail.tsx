@@ -1,11 +1,13 @@
-import type { Distribution, PremAccum } from "../types";
+import type { Distribution, Equity, PremAccum } from "../types";
+import EquityCurve from "./EquityCurve";
 
 interface Props {
   premAccum: PremAccum;
   distributions: Distribution[];
+  equity: Equity;
 }
 
-export default function RightRail({ premAccum, distributions }: Props) {
+export default function RightRail({ premAccum, distributions, equity }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* premium accumulation */}
@@ -32,6 +34,9 @@ export default function RightRail({ premAccum, distributions }: Props) {
           {premAccum.note}
         </div>
       </div>
+
+      {/* equity curves (net value + premium) — under 权利金累计 */}
+      <EquityCurve equity={equity} />
 
       {/* position distribution charts */}
       {distributions.map((d) => (

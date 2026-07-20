@@ -93,31 +93,34 @@ export default function Ledger({ ledger }: { ledger: LedgerRow[] }) {
             <span style={{ textAlign: "right" }}>年化</span>
           </div>
 
-          {rows.map((l, i) => (
-            <div
-              key={`${l.date}-${l.t}-${i}`}
-              style={{
-                display: "grid",
-                gridTemplateColumns: COLS,
-                padding: "10px 12px",
-                borderBottom: "1px solid var(--line-2)",
-                alignItems: "center",
-              }}
-            >
-              <span className="mono" style={{ fontSize: 11, color: "var(--gray)" }}>{l.date}</span>
-              <span style={{ font: "700 12px 'Space Grotesk'" }}>{l.t}</span>
-              <span className="mono" style={{ fontSize: 11, color: l.kindColor }}>{l.contract}</span>
-              <span className="mono" style={{ fontSize: 11, color: l.actColor }}>{l.act}</span>
-              <span className="mono" style={{ fontSize: 11, textAlign: "right", color: "var(--gray)" }}>{l.held}</span>
-              <span className="mono" style={{ fontSize: 12, textAlign: "right", fontWeight: 600, color: l.premColor }}>{l.prem}</span>
-              <span className="mono" style={{ fontSize: 11, textAlign: "right", color: "var(--sub)" }}>{l.ann}</span>
-            </div>
-          ))}
-          {rows.length === 0 && (
-            <div className="mono" style={{ padding: "16px 12px", fontSize: 11, color: "var(--mute)" }}>
-              无匹配记录
-            </div>
-          )}
+          {/* ~10 rows visible; scroll for the rest */}
+          <div style={{ maxHeight: 340, overflowY: "auto" }}>
+            {rows.map((l, i) => (
+              <div
+                key={`${l.date}-${l.t}-${i}`}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: COLS,
+                  padding: "10px 12px",
+                  borderBottom: "1px solid var(--line-2)",
+                  alignItems: "center",
+                }}
+              >
+                <span className="mono" style={{ fontSize: 11, color: "var(--gray)" }}>{l.date}</span>
+                <span style={{ font: "700 12px 'Space Grotesk'" }}>{l.t}</span>
+                <span className="mono" style={{ fontSize: 11, color: l.kindColor }}>{l.contract}</span>
+                <span className="mono" style={{ fontSize: 11, color: l.actColor }}>{l.act}</span>
+                <span className="mono" style={{ fontSize: 11, textAlign: "right", color: "var(--gray)" }}>{l.held}</span>
+                <span className="mono" style={{ fontSize: 12, textAlign: "right", fontWeight: 600, color: l.premColor }}>{l.prem}</span>
+                <span className="mono" style={{ fontSize: 11, textAlign: "right", color: "var(--sub)" }}>{l.ann}</span>
+              </div>
+            ))}
+            {rows.length === 0 && (
+              <div className="mono" style={{ padding: "16px 12px", fontSize: 11, color: "var(--mute)" }}>
+                无匹配记录
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -7,7 +7,6 @@ import PositionsTable from "./components/PositionsTable";
 import RightRail from "./components/RightRail";
 import LeapTable from "./components/LeapTable";
 import CostBasisTable from "./components/CostBasisTable";
-import EquityCurve from "./components/EquityCurve";
 import Ledger from "./components/Ledger";
 import ApiMapping from "./components/ApiMapping";
 
@@ -73,12 +72,15 @@ export default function App() {
 
         <div className="deck-body">
           <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />
-          <RightRail premAccum={data.premAccum} distributions={data.distributions} />
+          <RightRail
+            premAccum={data.premAccum}
+            distributions={data.distributions}
+            equity={data.equity}
+          />
         </div>
 
         <LeapTable leaps={data.leaps} />
         <CostBasisTable holdings={data.holdings} />
-        <EquityCurve equity={data.equity} />
         <Ledger ledger={data.ledger} />
         <ApiMapping rows={data.apiRows} />
       </div>

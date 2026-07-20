@@ -19,11 +19,11 @@ function MiniChart({
 }) {
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>
-        <span className="mono" style={{ fontSize: 10.5, color }}>■ {title}</span>
-        <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{label}</span>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 6 }}>
+        <span className="mono" style={{ fontSize: 10, color }}>■ {title}</span>
+        <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text)" }}>{label}</span>
       </div>
-      <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style={{ width: "100%", height: 96, display: "block" }}>
+      <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style={{ width: "100%", height: 74, display: "block" }}>
         <defs>
           <linearGradient id={`fill-${title}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={color} stopOpacity="0.18" />
@@ -36,23 +36,24 @@ function MiniChart({
         {area && <path d={area} fill={`url(#fill-${title})`} stroke="none" />}
         <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 4px 0" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 2px 0" }}>
         {months.map((m, i) => (
-          <span key={i} className="mono" style={{ fontSize: 8.5, color: "var(--dim)" }}>{m}</span>
+          <span key={i} className="mono" style={{ fontSize: 8, color: "var(--dim)" }}>{m}</span>
         ))}
       </div>
     </div>
   );
 }
 
+// Rail-friendly: header + two stacked mini charts (净值 / 权利金).
 export default function EquityCurve({ equity }: { equity: Equity }) {
   const empty = equity.months.length < 2;
   return (
-    <div style={{ borderTop: "1px solid var(--line)", padding: "16px 20px" }}>
-      <span style={{ font: "600 12px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+    <div style={{ padding: "16px 18px", borderTop: "1px solid var(--line)" }}>
+      <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
         权益曲线{" "}
-        <span className="mono" style={{ fontSize: 10, color: "var(--dim)", fontWeight: 400 }}>
-          {empty ? "· 待累积" : `· ${equity.months.length} 个数据点`}
+        <span className="mono" style={{ fontSize: 9, color: "var(--dim)", fontWeight: 400 }}>
+          {empty ? "· 待累积" : `· ${equity.months.length} 点`}
         </span>
       </span>
 
@@ -60,23 +61,18 @@ export default function EquityCurve({ equity }: { equity: Equity }) {
         <div
           className="mono"
           style={{
-            marginTop: 12,
-            height: 120,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            marginTop: 10,
+            fontSize: 10,
             color: "var(--mute)",
-            fontSize: 11,
-            border: "1px dashed var(--border)",
-            borderRadius: 8,
-            textAlign: "center",
-            padding: 12,
+            lineHeight: 1.6,
           }}
         >
-          曲线随每次快照累积 · 当前权益 {equity.eqLabel} · 记录 2 个数据点后开始绘制
+          曲线随每次快照累积 · 当前权益 {equity.eqLabel}
+          <br />
+          记录 2 个数据点后开始绘制。
         </div>
       ) : (
-        <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 16 }}>
           <MiniChart
             title={equity.eqName}
             label={equity.eqLabel}

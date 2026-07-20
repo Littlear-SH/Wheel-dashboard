@@ -585,20 +585,22 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     covered_n = sum(1 for l in pf.leaps if l.covered)
     total_leaps = len(pf.leaps)
     wheel_collat = sum(p.collateral for p in pf.positions if p.strategy == "Wheel")
-    denom = (wheel_collat + leap_mv) or 1
-    wheel_pct = round(wheel_collat / denom * 100)
-    leap_pct = 100 - wheel_pct
+    # each strategy's capital as a % of net liquidation value (consistent basis;
+    # Wheel uses full cash-secured principal, so it can exceed 100%).
+    nlv = b.portfolio_value or 1
+    wheel_pct = wheel_collat / nlv * 100
+    leap_pct = leap_mv / nlv * 100
     cover_pct = round(covered_n / total_leaps * 100) if total_leaps else 0
     strat_alloc = [
         {"name": "Wheel · 现金担保", "sub": f"{wheel_n} 合约 · 短 PUT / 备兑 CALL",
          "mainLabel": "全额担保(接货本金)", "main": _fmt_usd(wheel_collat),
          "foot": f"未实现权利金 {_signed(sum((p.entry - p.mark) for p in pf.positions if p.strategy == 'Wheel'))}",
-         "color": BLUE, "pct": f"{wheel_pct}%", "pctW": f"{wheel_pct}%",
+         "color": BLUE, "pct": f"占净值 {wheel_pct:.0f}%", "pctW": f"{min(wheel_pct, 100):.0f}%",
          "coverLabel": "", "coverW": "0%", "coverColor": BLUE},
         {"name": "LEAP 多头(含 PMCC)", "sub": f"{total_leaps} 张 LEAP · 长期看涨底仓",
          "mainLabel": "市值", "main": _fmt_usd(leap_mv),
          "foot": f"LEAP 浮盈 {_signed(sum(l.now - l.cost for l in pf.leaps))}",
-         "color": GREEN, "pct": f"{leap_pct}%", "pctW": f"{leap_pct}%",
+         "color": GREEN, "pct": f"占净值 {leap_pct:.0f}%", "pctW": f"{min(leap_pct, 100):.0f}%",
          "coverLabel": f"备兑覆盖 {cover_pct}% · {covered_n}/{total_leaps} 张已写短 CALL(PMCC)",
          "coverW": f"{cover_pct}%", "coverColor": TEAL},
     ]
@@ -636,8 +638,6 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
         _margin_kpi(b),
         _premium_kpi(pf, b),
-        {"label": "待止盈信号", "value": f"{tp_count} 合约",
-         "sub": "见持仓表信号列", "subColor": GREEN, "color": GREEN, "bg": "#0e1a12"},
     ]
 
     def kind_color(contract: str) -> str:
