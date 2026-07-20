@@ -1,4 +1,55 @@
-import type { Greek, Kpi, StratAlloc } from "../types";
+import type { Greek, HealthItem, Kpi, StratAlloc } from "../types";
+
+export function HealthStrip({ items }: { items: HealthItem[] }) {
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: `repeat(${items.length}, 1fr)`,
+        gap: 1,
+        background: "var(--line)",
+        borderBottom: "1px solid var(--line)",
+      }}
+    >
+      {items.map((h) => (
+        <div
+          key={h.label}
+          style={{
+            padding: "10px 18px",
+            background: "var(--panel)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            flexWrap: "wrap",
+          }}
+        >
+          <span
+            className="mono"
+            style={{ fontSize: 9, color: "var(--mute)", letterSpacing: ".06em", textTransform: "uppercase" }}
+          >
+            {h.label}
+          </span>
+          <span className="mono" style={{ fontSize: 15, fontWeight: 600, color: h.color }}>{h.value}</span>
+          <span className="mono" style={{ fontSize: 9.5, color: "var(--dim)" }}>{h.target}</span>
+          <span
+            className="mono"
+            style={{
+              fontSize: 9,
+              fontWeight: 600,
+              padding: "2px 7px",
+              borderRadius: 5,
+              color: h.color,
+              border: `1px solid ${h.color}`,
+              opacity: 0.9,
+            }}
+          >
+            {h.status}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function KpiStrip({ kpis }: { kpis: Kpi[] }) {
   return (

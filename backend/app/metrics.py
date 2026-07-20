@@ -443,6 +443,46 @@ def _premium_kpi(pf: Portfolio, b: Any) -> dict[str, Any]:
             "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
 
 
+def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
+    """Portfolio-health gauges with target bands (as hints, not hard rules)."""
+    nlv = b.portfolio_value
+    items: list[dict[str, Any]] = []
+
+    # ① BP usage = maintenance margin ÷ NLV — target 35–50%
+    if b.maintenance_margin and nlv:
+        pct = b.maintenance_margin / nlv * 100
+        if pct < 35:
+            status, color = "偏保守", TEAL
+        elif pct <= 50:
+            status, color = "合理", GREEN
+        elif pct <= 60:
+            status, color = "偏高", GOLD
+        else:
+            status, color = "过高", RED
+        items.append({"label": "BP 使用率", "value": f"{pct:.0f}%",
+                      "target": "目标 35–50%", "status": status, "color": color})
+    else:
+        items.append({"label": "BP 使用率", "value": "—",
+                      "target": "目标 35–50%", "status": "待接入保证金", "color": MUTE})
+
+    # ② daily theta ÷ NLV — target 0.05–0.10%/day
+    if net_theta is not None and nlv:
+        tp = net_theta / nlv * 100
+        if tp < 0.05:
+            status, color = "偏低", TEAL
+        elif tp <= 0.10:
+            status, color = "合理", GREEN
+        else:
+            status, color = "偏高", GOLD
+        items.append({"label": "每日 Theta / 净值", "value": f"{tp:.2f}%/日",
+                      "target": "目标 0.05–0.10%", "status": status, "color": color})
+    else:
+        items.append({"label": "每日 Theta / 净值", "value": "—",
+                      "target": "目标 0.05–0.10%", "status": "待接入 Greeks", "color": MUTE})
+
+    return items
+
+
 def _margin_kpi(b: Any) -> dict[str, Any]:
     """维持保证金 KPI — the broker margin actually tied up, and its % of NLV.
 
@@ -608,9 +648,12 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     # Greeks strip: real Black-Scholes aggregation when market data (spot/IV) is
     # attached; the demo's illustrative values for the mock; else a "待接入"
     # placeholder rather than faking it.
+    net_theta: Optional[float] = None
     if pf.market:
         from .greeks import portfolio_greeks
-        greeks = portfolio_greeks(pf, pf.market)["tiles"]
+        gres = portfolio_greeks(pf, pf.market)
+        greeks = gres["tiles"]
+        net_theta = gres.get("net_theta")
     elif pf.greeks_available:
         greeks = [
             {"label": "净 Delta", "value": "+142", "sub": "看涨敞口 · 短PUT+LEAP", "color": TEXT},
@@ -668,6 +711,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
+        "health": _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),
         "stratCounts": strat_counts,

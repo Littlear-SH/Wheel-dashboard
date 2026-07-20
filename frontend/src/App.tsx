@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchDashboard } from "./lib/api";
 import type { Dashboard } from "./types";
 import TopBar from "./components/TopBar";
-import { AllocationStrip, GreeksStrip, KpiStrip } from "./components/Strips";
+import { AllocationStrip, GreeksStrip, HealthStrip, KpiStrip } from "./components/Strips";
 import PositionsTable from "./components/PositionsTable";
 import RightRail from "./components/RightRail";
 import LeapTable from "./components/LeapTable";
@@ -69,6 +69,7 @@ export default function App() {
         <KpiStrip kpis={data.kpis} />
         <AllocationStrip alloc={data.stratAlloc} />
         <GreeksStrip greeks={data.greeks} />
+        <HealthStrip items={data.health} />
 
         <div className="deck-body">
           <PositionsTable positions={data.positions} counts={data.stratCounts} tpPct={data.meta.tpPct} />

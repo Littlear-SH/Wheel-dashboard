@@ -40,6 +40,14 @@ export interface Greek {
   color: string;
 }
 
+export interface HealthItem {
+  label: string;
+  value: string;
+  target: string;
+  status: string;
+  color: string;
+}
+
 export interface Position {
   t: string;
   strat: string;
@@ -209,6 +217,7 @@ export interface Dashboard {
   kpis: Kpi[];
   stratAlloc: StratAlloc[];
   greeks: Greek[];
+  health: HealthItem[];
   positions: Position[];
   posCount: number;
   stratCounts: Record<string, number>;

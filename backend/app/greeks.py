@@ -113,6 +113,7 @@ def portfolio_greeks(pf: Portfolio, market: dict[str, dict[str, float]]) -> dict
     return {
         "available": covered > 0,
         "covered": covered, "missing": missing,
+        "net_theta": net_theta, "net_delta": net_delta,
         "tiles": [
             {"label": "净 Delta", "value": f"{net_delta:+,.0f}",
              "sub": "股数当量 · 不含 SPX 对冲", "color": "#e6edf3"},
