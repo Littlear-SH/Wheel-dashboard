@@ -194,14 +194,19 @@ def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
     days: list[dict[str, Any]] = []
     for d in sorted(by_day, reverse=True)[:60]:
         fills = sorted(by_day[d], key=lambda t: t.get("trade_time") or "")
-        # group legs of the same combo/spread order by its order id; when the
-        # order id is absent (older data) keep legs separate rather than risk
-        # merging unrelated same-second fills.
+        # Group legs that belong to one action: same symbol, same execution
+        # instant, same open/close direction. Spreads are usually legged as
+        # SEPARATE orders (no shared order id), but the legs fill at the same
+        # moment — so time+symbol pairs them, and it also folds stock partial
+        # fills. Fall back to a per-fill key only when there's no timestamp.
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
         order: list[str] = []
         for i, t in enumerate(fills):
-            oid = t.get("order_id")
-            key = f"o:{oid}" if oid else f"t:{t.get('trade_id') or i}"
+            rp = float(t.get("realized_pnl") or 0)
+            oc = (t.get("open_close") or "").upper()
+            is_close = oc.startswith("C") if oc else (rp != 0)
+            tm = t.get("trade_time") or ""
+            key = f"{t.get('symbol')}|{tm}|{'C' if is_close else 'O'}" if tm else f"t:{t.get('trade_id') or i}"
             if key not in groups:
                 order.append(key)
             groups[key].append(t)
@@ -273,8 +278,13 @@ def _combo_row(g: list[dict[str, Any]], tm: str, is_close: bool,
     for l in legs:
         sd = "卖" if l["side"] == "SELL" else "买"
         avg = (l["notional"] / l["size"]) if l["size"] else 0.0
-        sz = int(l["size"]) if l["size"] == int(l["size"]) else l["size"]
-        head = f"{sd}{sz}×${l['strike']:g}" if l["strike"] else f"{sd}{sz}"
+        sz = int(l["size"]) if l["size"] == int(l["size"]) else round(l["size"], 4)
+        if l["strike"]:                       # option leg
+            head = f"{sd}{sz}×${l['strike']:g}"
+        elif (l["sec"] or "").upper() == "STK":  # shares
+            head = f"{sd}{sz}股"
+        else:                                  # future / other
+            head = f"{sd}{sz}"
         parts.append(head + (f" @${avg:g}" if avg else ""))
     desc = " / ".join(parts)
 
