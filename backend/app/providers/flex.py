@@ -97,35 +97,102 @@ def _f(el: ET.Element, *names: str) -> float:
     return 0.0
 
 
-def parse_positions(xml: str) -> list[dict[str, Any]]:
-    """OpenPositions -> normalized rows (ibkr_parse shape) + conid."""
-    root = ET.fromstring(xml)
-    out: list[dict[str, Any]] = []
-    for el in root.iter("OpenPosition"):
-        asset = (el.get("assetCategory") or "").upper()
+# Flex attribute-name variants seen across account / report versions.
+_EXPIRY_ATTRS = ("expiry", "expiryDate", "lastTradingDay", "maturityDate", "expirationDate")
+_STRIKE_ATTRS = ("strike", "strikePrice")
+
+
+def _norm_position(el: ET.Element) -> Optional[dict[str, Any]]:
+    """One OpenPosition element -> normalized row (or None to skip)."""
+    asset = (el.get("assetCategory") or "").upper()
+    qty = _f(el, "position")
+    cost = abs(_f(el, "costBasisPrice", "openPrice"))
+    mark = _f(el, "markPrice")
+    upnl = _f(el, "fifoPnlUnrealized", "unrealizedPnl")
+    conid = el.get("conid") or el.get("conID") or ""
+    if asset in ("STK", "ETF", "FUND"):
         sym = el.get("symbol") or el.get("underlyingSymbol") or "?"
-        qty = _f(el, "position")
-        cost = abs(_f(el, "costBasisPrice", "openPrice"))
-        mark = _f(el, "markPrice")
-        upnl = _f(el, "fifoPnlUnrealized", "unrealizedPnl")
-        conid = el.get("conid") or el.get("conID") or ""
-        if asset in ("STK", "ETF", "FUND"):
-            desc, ac = sym, "STK"
-        elif asset in ("OPT", "FOP"):
-            right = "PUT" if (el.get("putCall") or "").upper().startswith("P") else "CALL"
-            strike = _f(el, "strike")
-            exp = _expiry_label(el.get("expiry") or el.get("expiryDate") or "")
-            exch = el.get("listingExchange") or el.get("exchange") or "SMART"
-            desc, ac = f"{sym} {exp} {strike:g} {right} @{exch}", "OPT"
-        else:
-            continue  # skip FUT/CASH/etc. — not part of the wheel view
-        out.append({
-            "contract_description": desc, "position": qty,
-            "average_price": cost, "market_price": mark,
-            "unrealized_pnl": upnl, "daily_pnl": 0.0, "asset_class": ac,
-            "conid": conid,
-        })
-    return out
+        desc, ac = sym, "STK"
+    elif asset in ("OPT", "FOP"):
+        # options: prefer the underlying ticker (symbol may be the OCC string)
+        sym = el.get("underlyingSymbol") or el.get("symbol") or "?"
+        right = "PUT" if (el.get("putCall") or el.get("put/Call") or "").upper().startswith("P") else "CALL"
+        strike = _f(el, *_STRIKE_ATTRS)
+        exp = None
+        for a in _EXPIRY_ATTRS:
+            exp = _expiry_label(el.get(a) or "")
+            if exp:
+                break
+        exch = el.get("listingExchange") or el.get("exchange") or "SMART"
+        desc, ac = f"{sym} {exp} {strike:g} {right} @{exch}", "OPT"
+    else:
+        return None  # skip FUT/CASH/etc. — not part of the wheel view
+    return {
+        "contract_description": desc, "position": qty,
+        "average_price": cost, "market_price": mark,
+        "unrealized_pnl": upnl, "daily_pnl": 0.0, "asset_class": ac,
+        "conid": conid,
+    }
+
+
+def parse_positions(xml: str) -> list[dict[str, Any]]:
+    """OpenPositions -> normalized rows, **aggregated by conid**.
+
+    IBKR can report one position as several lots (e.g. 100 + 35 + 65 shares).
+    We fold lots that share a conid (or, lacking a conid, a description) into a
+    single row: quantity sums, average price is size-weighted, unrealized P&L
+    sums, and the mark is carried through.
+    """
+    root = ET.fromstring(xml)
+    agg: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for el in root.iter("OpenPosition"):
+        row = _norm_position(el)
+        if row is None:
+            continue
+        key = row["conid"] or f"desc:{row['contract_description']}"
+        cur = agg.get(key)
+        if cur is None:
+            agg[key] = dict(row)
+            order.append(key)
+            continue
+        # merge lot into the running aggregate
+        q0, q1 = cur["position"], row["position"]
+        tot = q0 + q1
+        # size-weighted average cost (guard against net-zero quantity)
+        w = abs(q0) + abs(q1)
+        if w:
+            cur["average_price"] = (
+                cur["average_price"] * abs(q0) + row["average_price"] * abs(q1)
+            ) / w
+        cur["position"] = tot
+        cur["market_price"] = row["market_price"] or cur["market_price"]
+        cur["unrealized_pnl"] += row["unrealized_pnl"]
+    return [agg[k] for k in order if agg[k]["position"] != 0]
+
+
+def diagnose_positions(xml: str) -> dict[str, Any]:
+    """Breakdown for refresh diagnostics: raw OpenPosition counts by
+    assetCategory, parsed STK/OPT counts, and a sample OPT element's raw
+    attributes when options are present (to reveal real field names)."""
+    root = ET.fromstring(xml)
+    raw_by_cat: dict[str, int] = {}
+    sample_opt: Optional[dict[str, str]] = None
+    for el in root.iter("OpenPosition"):
+        cat = (el.get("assetCategory") or "?").upper()
+        raw_by_cat[cat] = raw_by_cat.get(cat, 0) + 1
+        if cat in ("OPT", "FOP") and sample_opt is None:
+            sample_opt = dict(el.attrib)
+    parsed = parse_positions(xml)
+    n_stk = sum(1 for p in parsed if p["asset_class"] == "STK")
+    n_opt = sum(1 for p in parsed if p["asset_class"] == "OPT")
+    return {
+        "raw_by_category": raw_by_cat,
+        "parsed_stk": n_stk,
+        "parsed_opt": n_opt,
+        "parsed_total": len(parsed),
+        "sample_opt_attrs": sample_opt,
+    }
 
 
 def parse_trades(xml: str) -> list[dict[str, Any]]:

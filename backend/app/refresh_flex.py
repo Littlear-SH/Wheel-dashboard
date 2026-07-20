@@ -43,6 +43,11 @@ def main() -> None:
 
     xml = flex.fetch_statement(args.token, args.query, settings.flex_base_url)
 
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    # keep the raw statement so field names can be inspected when parsing looks off
+    (out / "flex_last.xml").write_text(xml)
+
     positions = flex.parse_positions(xml)
     trades = flex.parse_trades(xml)
     nav = flex.parse_nav(xml)
@@ -54,12 +59,24 @@ def main() -> None:
         if d is not None:
             p["days_held"] = d
 
-    out = Path(args.out_dir)
-    out.mkdir(parents=True, exist_ok=True)
+    # ---- diagnostics: raw vs parsed, so missing options are obvious ---------
+    diag = flex.diagnose_positions(xml)
+    print("── Flex 诊断 ────────────────────────────────")
+    print(f"  原始 OpenPosition 按类别: {diag['raw_by_category']}")
+    print(f"  解析后: STK={diag['parsed_stk']}  OPT={diag['parsed_opt']}  "
+          f"合计={diag['parsed_total']}")
+    if diag["parsed_opt"] == 0 and diag["raw_by_category"].get("OPT"):
+        print("  ⚠ 有原始期权但解析为 0 —— 期权字段名可能不同,样本属性:")
+        print(f"    {diag['sample_opt_attrs']}")
+    print("─────────────────────────────────────────────")
+
+    total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
 
     snapshot = {
         "captured_at": args.date, "account_id": args.account,
-        "summary": nav, "balances": {}, "positions": positions,
+        "summary": nav,
+        "balances": {"unrealized_pnl": total_upnl},
+        "positions": positions,
     }
     (out / "ibkr_snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False))
 
