@@ -80,17 +80,10 @@ def main() -> None:
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
 
-    balances: dict[str, float] = {"unrealized_pnl": total_upnl}
-    # optional manual margin (Flex EOD has no live maintenance margin)
-    if settings.flex_maint_margin:
-        balances["maintenance_margin"] = settings.flex_maint_margin
-    if settings.flex_init_margin:
-        balances["initial_margin"] = settings.flex_init_margin
-
     snapshot = {
         "captured_at": args.date, "account_id": args.account,
         "summary": nav,
-        "balances": balances,
+        "balances": {"unrealized_pnl": total_upnl},
         "positions": positions,
     }
     (out / "ibkr_snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False))

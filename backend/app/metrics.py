@@ -448,24 +448,7 @@ def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
     nlv = b.portfolio_value
     items: list[dict[str, Any]] = []
 
-    # ① BP usage = maintenance margin ÷ NLV — target 35–50%
-    if b.maintenance_margin and nlv:
-        pct = b.maintenance_margin / nlv * 100
-        if pct < 35:
-            status, color = "偏保守", TEAL
-        elif pct <= 50:
-            status, color = "合理", GREEN
-        elif pct <= 60:
-            status, color = "偏高", GOLD
-        else:
-            status, color = "过高", RED
-        items.append({"label": "BP 使用率", "value": f"{pct:.0f}%",
-                      "target": "目标 35–50%", "status": status, "color": color})
-    else:
-        items.append({"label": "BP 使用率", "value": "—",
-                      "target": "目标 35–50%", "status": "待接入保证金", "color": MUTE})
-
-    # ② daily theta ÷ NLV — target 0.05–0.10%/day
+    # daily theta ÷ NLV — target 0.05–0.10%/day
     if net_theta is not None and nlv:
         tp = net_theta / nlv * 100
         if tp < 0.05:
@@ -481,23 +464,6 @@ def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
                       "target": "目标 0.05–0.10%", "status": "待接入 Greeks", "color": MUTE})
 
     return items
-
-
-def _margin_kpi(b: Any) -> dict[str, Any]:
-    """维持保证金 KPI — the broker margin actually tied up, and its % of NLV.
-
-    (Distinct from the Wheel card's '全额担保', which is the full cash-secured
-    principal to take assignment: strike × 100 × contracts.)"""
-    if not b.maintenance_margin:
-        return {"label": "维持保证金", "value": "待接入",
-                "sub": "账户摘要含保证金后显示", "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
-    pct = b.maintenance_margin / b.portfolio_value * 100 if b.portfolio_value else 0.0
-    color = RED if pct >= 60 else (GOLD if pct >= 40 else TEXT)
-    sub = f"占净值 {pct:.0f}%"
-    if b.initial_margin:
-        sub += f" · 初始 {_fmt_usd(b.initial_margin)}"
-    return {"label": "维持保证金", "value": _fmt_usd(b.maintenance_margin),
-            "sub": sub, "subColor": color, "color": color, "bg": "#0b0f14"}
 
 
 def _bars_from_values(vals: list[float]) -> list[dict[str, str]]:
@@ -679,7 +645,6 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         {"label": "可用现金(含 BOXX)", "value": _fmt_usd(b.cash + b.boxx),
          "sub": f"现金 {_fmt_usd(b.cash)} + BOXX {_fmt_usd(b.boxx)}",
          "subColor": MUTE, "color": TEXT, "bg": "#0b0f14"},
-        _margin_kpi(b),
         _premium_kpi(pf, b),
     ]
 

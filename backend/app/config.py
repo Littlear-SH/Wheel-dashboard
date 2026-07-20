@@ -37,11 +37,6 @@ class Settings:
         "FLEX_BASE_URL",
         "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",
     )
-    # Optional manual margin (Flex EOD statements don't carry live maintenance
-    # margin). Read these off IBKR once and drop them in backend/.env so the
-    # 维持保证金 KPI + BP-usage health gauge render; leave empty to show 待接入.
-    flex_maint_margin: float = float(os.getenv("FLEX_MAINT_MARGIN", "0") or 0)
-    flex_init_margin: float = float(os.getenv("FLEX_INIT_MARGIN", "0") or 0)
 
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))
