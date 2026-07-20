@@ -153,6 +153,8 @@ export interface Equity {
   grid: { y: number }[];
   eqLabel: string;
   premLabel: string;
+  eqName: string;
+  premName: string;
 }
 
 export interface LedgerRow {
@@ -178,10 +180,10 @@ export interface ApiRow {
 }
 
 export interface PremAccum {
-  ytd: string;
+  headline: string;
+  headlineLabel: string;
   bars: { h: string; color: string }[];
-  monthDelta: string;
-  target: string;
+  note: string;
 }
 
 export interface Other {

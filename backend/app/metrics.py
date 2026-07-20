@@ -8,8 +8,10 @@ recomputed for the `tp` the client requests.
 """
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any, Optional
 
+from . import history
 from .domain import Portfolio
 
 # ---- palette (mirrors the design tokens) ------------------------------------
@@ -41,6 +43,15 @@ def _fmt_usd(n: float) -> str:
 def _signed(n: float) -> str:
     """+$1,234 / -$1,234 with a leading sign."""
     return ("+$" if n >= 0 else "-$") + f"{abs(round(n)):,}"
+
+
+def _mmdd(iso: str) -> str:
+    """'2026-07-20' -> '7/20' for the curve's x-axis labels."""
+    try:
+        d = dt.date.fromisoformat(iso)
+        return f"{d.month}/{d.day}"
+    except (ValueError, TypeError):
+        return iso
 
 
 def _signal(cap: float, held: Optional[int], total_dte: Optional[int]) -> dict[str, Any]:
@@ -316,54 +327,76 @@ def _events(pf: Portfolio, positions: list[dict[str, Any]]) -> list[dict[str, An
     return out
 
 
-def _equity(pf: Portfolio) -> dict[str, Any]:
-    hist = pf.equity_history
-    months = [h[0] for h in hist]
-    eq_vals = [h[1] for h in hist]
-    pr_vals = [h[2] for h in hist]
-    n = len(hist)
+def _autoscale(vals: list[float], pad: float = 0.08) -> tuple[float, float]:
+    """A [lo, hi] band around the values with a little headroom, never zero-width."""
+    lo, hi = min(vals), max(vals)
+    if hi == lo:
+        span = abs(hi) or 1.0
+        return lo - span * 0.5, hi + span * 0.5
+    span = hi - lo
+    return lo - span * pad, hi + span * pad
+
+
+def _equity(series: list[tuple[str, float, float]], eq_name: str, prem_name: str,
+            nlv_fallback: float) -> dict[str, Any]:
+    """Build the equity curve from a (label, equity, premium) series.
+
+    Both lines auto-scale to their own range, so it works for the demo's
+    monthly history and a fresh daily-snapshot series alike.
+    """
+    labels = [s[0] for s in series]
+    eq_vals = [s[1] for s in series]
+    pr_vals = [s[2] for s in series]
+    n = len(series)
+    base = {"grid": [{"y": 40}, {"y": 100}, {"y": 160}],
+            "months": labels, "eqName": eq_name, "premName": prem_name}
     if n < 2:
-        return {"eqLine": "", "premLine": "", "eqArea": "", "months": months,
-                "grid": [{"y": 40}, {"y": 100}, {"y": 160}],
-                "eqLabel": _fmt_usd(eq_vals[-1]) if eq_vals else "$0",
-                "premLabel": _fmt_usd(pr_vals[-1]) if pr_vals else "$0"}
-    eq_lo, eq_hi = 128000, 150000
-    pr_hi = max(max(pr_vals), 1) * (9500 / 8940)  # keep design scaling
+        return {**base, "eqLine": "", "premLine": "", "eqArea": "",
+                "eqLabel": _fmt_usd(eq_vals[-1] if eq_vals else nlv_fallback),
+                "premLabel": _signed(pr_vals[-1]) if pr_vals else "—"}
+
+    eq_lo, eq_hi = _autoscale(eq_vals)
+    pr_lo, pr_hi = _autoscale(pr_vals)
 
     def X(i: int) -> float:
         return 20 + i / (n - 1) * 960
 
-    def Yeq(v: float) -> float:
-        return 180 - (v - eq_lo) / (eq_hi - eq_lo) * 160
+    def Y(v: float, lo: float, hi: float) -> float:
+        return 180 - (v - lo) / (hi - lo) * 160
 
-    def Ypr(v: float) -> float:
-        return 180 - v / pr_hi * 160
-
-    eq_line = " ".join(f"{X(i):.1f},{Yeq(v):.1f}" for i, v in enumerate(eq_vals))
-    prem_line = " ".join(f"{X(i):.1f},{Ypr(v):.1f}" for i, v in enumerate(pr_vals))
-    eq_area = "M20,180 L" + " L".join(f"{X(i):.1f},{Yeq(v):.1f}" for i, v in enumerate(eq_vals)) + " L980,180 Z"
+    eq_pts = [f"{X(i):.1f},{Y(v, eq_lo, eq_hi):.1f}" for i, v in enumerate(eq_vals)]
+    pr_pts = [f"{X(i):.1f},{Y(v, pr_lo, pr_hi):.1f}" for i, v in enumerate(pr_vals)]
     return {
-        "eqLine": eq_line, "premLine": prem_line, "eqArea": eq_area, "months": months,
-        "grid": [{"y": 40}, {"y": 100}, {"y": 160}],
-        "eqLabel": _fmt_usd(eq_vals[-1]), "premLabel": _fmt_usd(pr_vals[-1]),
+        **base,
+        "eqLine": " ".join(eq_pts),
+        "premLine": " ".join(pr_pts),
+        "eqArea": "M20,180 L" + " L".join(eq_pts) + " L980,180 Z",
+        "eqLabel": _fmt_usd(eq_vals[-1]),
+        "premLabel": _signed(pr_vals[-1]),
     }
 
 
-def _prem_bars(pf: Portfolio) -> list[dict[str, str]]:
-    """Last 7 months of realized premium, scaled to bar heights + color ramp."""
-    hist = pf.equity_history[-8:]
-    monthly = []
-    for i in range(1, len(hist)):
-        monthly.append(max(0.0, hist[i][2] - hist[i - 1][2]))
-    monthly = monthly[-7:]
-    if not monthly:
+def _prem_bars(series: list[tuple[str, float, float]]) -> list[dict[str, str]]:
+    """Recent premium trend as a small sparkline of bar heights + color ramp.
+
+    For the demo (monthly cumulative premium) this is month-over-month growth;
+    for a live snapshot series it's the last points of the premium value.
+    """
+    if len(series) < 2:
         return []
-    hi = max(monthly) or 1
+    pr = [s[2] for s in series]
+    # if the series is monotonic cumulative (demo), show deltas; else show levels
+    deltas = [pr[i] - pr[i - 1] for i in range(1, len(pr))]
+    monotonic = all(d >= 0 for d in deltas)
+    vals = deltas[-7:] if monotonic else pr[-7:]
+    lo = min(vals + [0.0])
+    hi = max(vals + [0.0])
+    rng = (hi - lo) or 1.0
     bars = []
-    for i, v in enumerate(monthly):
-        frac = i / max(len(monthly) - 1, 1)
+    for i, v in enumerate(vals):
+        frac = i / max(len(vals) - 1, 1)
         color = GREEN if frac >= 0.7 else ("#2a5a3a" if frac >= 0.45 else "#1c3a26")
-        bars.append({"h": f"{max(v / hi * 100, 8):.0f}%", "color": color})
+        bars.append({"h": f"{max((v - lo) / rng * 100, 8):.0f}%", "color": color})
     return bars
 
 
@@ -395,9 +428,25 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     leaps = _leaps(pf)
     holdings = _holdings(pf)
     events = _events(pf, positions)
-    equity = _equity(pf)
-    if not pf.equity_history:  # show the live NLV in the "not yet plotted" note
-        equity["eqLabel"] = _fmt_usd(b.portfolio_value)
+
+    # ---- time-series: equity + premium trend ----
+    # premium currently at work on open short legs (mark-to-market, unrealized).
+    prem_open = sum(p.entry - p.mark for p in pf.positions)
+    if pf.equity_history:  # demo carries its own monthly history
+        series = [(h[0], h[1], h[2]) for h in pf.equity_history]
+        eq_name, prem_name = "账户权益", "累计权利金"
+        prem_head_label = "YTD"
+        prem_head = _fmt_usd(b.premium_ytd)
+        prem_note = f"本月 {_signed(b.premium_month)} · 目标 {_fmt_usd(pf.premium_target)}"
+    else:  # live/snapshot — record one point per day and plot the growing series
+        pts = history.record(dt.date.today().isoformat(), b.portfolio_value, prem_open)
+        series = [(_mmdd(p["date"]), float(p["nlv"]), float(p["prem"])) for p in pts]
+        eq_name, prem_name = "账户权益", "期权权利金(在场)"
+        prem_head_label = "期权权利金 · 在场浮动"
+        prem_head = _signed(prem_open)
+        prem_note = (f"较上次快照 {_signed(series[-1][2] - series[-2][2])}"
+                     if len(series) >= 2 else "多记录几天后开始绘制 · 已实现流水待接入成交")
+    equity = _equity(series, eq_name, prem_name, b.portfolio_value)
 
     alerts = [{
         "t": p["t"], "contract": p["_contract"], "cap": f"{p['_cap'] * 100:.0f}%",
@@ -506,10 +555,10 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "stratCounts": strat_counts,
         "others": others,
         "premAccum": {
-            "ytd": _fmt_usd(b.premium_ytd),
-            "bars": _prem_bars(pf),
-            "monthDelta": _signed(b.premium_month),
-            "target": _fmt_usd(pf.premium_target),
+            "headline": prem_head,
+            "headlineLabel": prem_head_label,
+            "bars": _prem_bars(series),
+            "note": prem_note,
         },
         "alerts": alerts,
         "alertCount": tp_count,

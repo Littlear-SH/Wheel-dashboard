@@ -15,39 +15,24 @@ export default function RightRail({ premAccum, alerts, alertCount, events }: Pro
         <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
           权利金累计
         </span>
-        {premAccum.bars.length === 0 ? (
-          <div
-            className="mono"
-            style={{ marginTop: 12, fontSize: 10.5, color: "var(--mute)", lineHeight: 1.6 }}
-          >
-            已实现权利金随平仓成交累计。
-            <br />
-            接入成交流水后,这里显示本月 / YTD 收租与月度柱状图。
+        <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", gap: 8 }}>
+          <span className="mono" style={{ fontSize: 24, fontWeight: 600, color: "var(--green)" }}>
+            {premAccum.headline}
+          </span>
+          <span className="mono" style={{ fontSize: 10, color: "var(--mute)" }}>
+            {premAccum.headlineLabel}
+          </span>
+        </div>
+        {premAccum.bars.length > 0 && (
+          <div style={{ marginTop: 10, display: "flex", gap: 2, height: 34, alignItems: "flex-end" }}>
+            {premAccum.bars.map((b, i) => (
+              <div key={i} style={{ flex: 1, borderRadius: "2px 2px 0 0", background: b.color, height: b.h }} />
+            ))}
           </div>
-        ) : (
-          <>
-            <div style={{ marginTop: 12, display: "flex", alignItems: "baseline", gap: 8 }}>
-              <span className="mono" style={{ fontSize: 26, fontWeight: 600, color: "var(--green)" }}>
-                {premAccum.ytd}
-              </span>
-              <span className="mono" style={{ fontSize: 11, color: "var(--mute)" }}>YTD</span>
-            </div>
-            <div style={{ marginTop: 10, display: "flex", gap: 2, height: 34, alignItems: "flex-end" }}>
-              {premAccum.bars.map((b, i) => (
-                <div key={i} style={{ flex: 1, borderRadius: "2px 2px 0 0", background: b.color, height: b.h }} />
-              ))}
-            </div>
-            <div
-              className="mono"
-              style={{ marginTop: 8, display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--mute)" }}
-            >
-              <span>
-                本月 <span style={{ color: "var(--green)" }}>{premAccum.monthDelta}</span>
-              </span>
-              <span>目标 {premAccum.target}</span>
-            </div>
-          </>
         )}
+        <div className="mono" style={{ marginTop: 8, fontSize: 10, color: "var(--mute)" }}>
+          {premAccum.note}
+        </div>
       </div>
 
       {/* take-profit alerts */}

@@ -134,11 +134,19 @@ flags the gaps, so wiring your own blotter is where to refine next.
 | `GET /api/health` | liveness + active provider |
 | `GET /api/dashboard` | full dashboard view model (take-profit fixed at 50%) |
 
+## Snapshot history (equity curve, going forward)
+
+Every dashboard build records one point per day — `{date, NLV, in-place option
+premium}` — to `backend/data/history.jsonl` (git-ignored). The equity curve and
+the premium sparkline are drawn from this series, so they **grow as days pass**:
+one point shows a placeholder, and the curve fills in from the second day on.
+This is the "track current positions and future flows" mechanism — no deep
+history is reconstructed. "In-place option premium" is the mark-to-market
+premium on your open short legs (unrealized); realized premium arrives with the
+trade blotter below.
+
 ## Roadmap
 
-- **Snapshot history** — append `(date, NLV, realized premium)` on each refresh
-  to build the equity curve and premium accumulation *going forward* (the
-  request: track current positions and future flows, not deep history).
 - **Trade-blotter ingestion** — attribute opening trades to positions for exact
   days-held / annualized / efficiency×, and realized-premium ledger entries.
 - **Greeks feed** — populate the portfolio Greeks strip from a market-data source.

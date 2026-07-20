@@ -7,14 +7,16 @@ export default function EquityCurve({ equity }: { equity: Equity }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
         <span style={{ font: "600 12px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
           权益曲线{" "}
-          <span className="mono" style={{ fontSize: 10, color: "var(--dim)", fontWeight: 400 }}>· 近 7 个月</span>
+          <span className="mono" style={{ fontSize: 10, color: "var(--dim)", fontWeight: 400 }}>
+            {empty ? "· 待累积" : `· ${equity.months.length} 个数据点`}
+          </span>
         </span>
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
           <span className="mono" style={{ fontSize: 10, color: "var(--blue)" }}>
-            ■ 账户权益 <span style={{ color: "var(--text)" }}>{equity.eqLabel}</span>
+            ■ {equity.eqName} <span style={{ color: "var(--text)" }}>{equity.eqLabel}</span>
           </span>
           <span className="mono" style={{ fontSize: 10, color: "var(--green)" }}>
-            ■ 累计权利金 <span style={{ color: "var(--text)" }}>{equity.premLabel}</span>
+            ■ {equity.premName} <span style={{ color: "var(--text)" }}>{equity.premLabel}</span>
           </span>
         </div>
       </div>
