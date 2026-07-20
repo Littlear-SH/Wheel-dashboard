@@ -312,7 +312,7 @@ def _holdings(pf: Portfolio) -> list[dict[str, Any]]:
         out.append({
             "t": h.ticker, "sh": f"{h.shares} 股",
             "origText": f"${h.orig_cost:.2f}", "effText": f"${eff:.2f}",
-            "perShText": f"−${per_sh:.2f}/股", "collectedText": f"+${h.collected:g}",
+            "perShText": f"−${per_sh:.2f}/股", "collectedText": f"+${h.collected:,.0f}",
             "lastText": f"${h.last:.2f}",
             "barW": f"{(100 if covered else cover_pct * 100):.4g}%",
             "barColor": GREEN if covered else GOLD,

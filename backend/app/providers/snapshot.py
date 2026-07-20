@@ -85,6 +85,14 @@ class SnapshotProvider(PortfolioProvider):
         pf.realized_period = t["realized_period"]
         pf.realized_bars = t["realized_bars"]
 
+        # attribute realized option premium per name to the stock lot's cost
+        # basis (covered-call / put premium collected → lowers 有效成本)
+        by_sym = t.get("realized_by_symbol", {})
+        for lot in pf.lots:
+            prem = by_sym.get(lot.ticker, 0.0)
+            if prem > 0:
+                lot.collected = prem
+
         open_dates = t["open_dates"]
         for p in pf.positions:
             if p.held is not None:  # exact held already set (e.g. from Flex)

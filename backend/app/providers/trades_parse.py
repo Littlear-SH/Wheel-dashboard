@@ -40,6 +40,7 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
     agg: dict[tuple[str, str], dict[str, float]] = defaultdict(
         lambda: {"pnl": 0.0, "legs": 0})
     by_day: dict[str, float] = defaultdict(float)
+    by_symbol: dict[str, float] = defaultdict(float)  # realized OPT premium per name
     realized_window = 0.0
     realized_month = 0.0
 
@@ -55,6 +56,7 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
         agg[(d, sym)]["pnl"] += rp
         agg[(d, sym)]["legs"] += 1
         by_day[d] += rp
+        by_symbol[sym] += rp
         realized_window += rp
         try:
             td = dt.date.fromisoformat(d)
@@ -102,6 +104,7 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
         "realized_period": period,
         "realized_bars": realized_bars,
         "open_dates": open_dates,
+        "realized_by_symbol": dict(by_symbol),
     }
 
 
