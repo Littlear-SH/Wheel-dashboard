@@ -206,6 +206,30 @@ def diagnose_positions(xml: str) -> dict[str, Any]:
     }
 
 
+def diagnose_realized_premium(xml: str) -> dict[str, dict[str, Any]]:
+    """Per-underlying realized option P&L, split into PUT vs CALL, with a count.
+
+    This is exactly what feeds the cost-basis '收租' and the per-name ledger,
+    so it makes any mismatch (missing trades / puts mixed with calls / short
+    Flex window) immediately visible.
+    """
+    root = ET.fromstring(xml)
+    out: dict[str, dict[str, Any]] = {}
+    for el in root.iter("Trade"):
+        if (el.get("assetCategory") or "").upper() not in ("OPT", "FOP"):
+            continue
+        rp = _f(el, "fifoPnlRealized")
+        if rp == 0:
+            continue
+        sym = el.get("underlyingSymbol") or el.get("symbol") or "?"
+        right = "PUT" if (el.get("putCall") or el.get("put/Call") or "").upper().startswith("P") else "CALL"
+        rec = out.setdefault(sym, {"PUT": 0.0, "CALL": 0.0, "n": 0, "total": 0.0})
+        rec[right] += rp
+        rec["total"] += rp
+        rec["n"] += 1
+    return out
+
+
 def parse_trades(xml: str) -> list[dict[str, Any]]:
     """Trades -> normalized rows (trades_parse shape) + conid / open-close."""
     root = ET.fromstring(xml)
@@ -219,11 +243,14 @@ def parse_trades(xml: str) -> list[dict[str, Any]]:
         # so realized premium aggregates per name and matches the stock lot.
         if asset in ("OPT", "FOP"):
             symbol = el.get("underlyingSymbol") or el.get("symbol") or "?"
+            right = "PUT" if (el.get("putCall") or el.get("put/Call") or "").upper().startswith("P") else "CALL"
         else:
             symbol = el.get("symbol") or el.get("underlyingSymbol") or "?"
+            right = ""
         out.append({
             "symbol": symbol,
             "sec_type": ac,
+            "right": right,
             "side": (el.get("buySell") or "").upper(),
             "size": abs(_f(el, "quantity")),
             "price": _f(el, "tradePrice"),

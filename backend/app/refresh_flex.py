@@ -69,6 +69,13 @@ def main() -> None:
     if diag["parsed_opt"] == 0 and diag["raw_by_category"].get("OPT"):
         print("  ⚠ 有原始期权但解析为 0 —— 期权字段名可能不同,样本属性:")
         print(f"    {diag['sample_opt_attrs']}")
+    # per-name realized option premium (PUT vs CALL) — feeds 收租 / 流水
+    rp = flex.diagnose_realized_premium(xml)
+    if rp:
+        print("  已实现权利金 · 按标的(PUT / CALL / 合计 · 笔数):")
+        for sym, r in sorted(rp.items(), key=lambda kv: kv[1]["total"], reverse=True):
+            print(f"    {sym:<6} PUT {r['PUT']:>9.0f}  CALL {r['CALL']:>9.0f}  "
+                  f"合计 {r['total']:>9.0f}  ({r['n']} 笔)")
     print("─────────────────────────────────────────────")
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
@@ -83,9 +90,9 @@ def main() -> None:
 
     trades_out = {
         "period": args.period, "captured_at": args.date,
-        "trades": [{k: t[k] for k in ("symbol", "sec_type", "side", "size", "price",
-                                      "net_amount", "realized_pnl", "commission",
-                                      "trade_time")}
+        "trades": [{k: t[k] for k in ("symbol", "sec_type", "right", "side", "size",
+                                      "price", "net_amount", "realized_pnl",
+                                      "commission", "trade_time")}
                    for t in trades],
     }
     (out / "ibkr_trades.json").write_text(json.dumps(trades_out, ensure_ascii=False))

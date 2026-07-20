@@ -40,7 +40,8 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
     agg: dict[str, dict[str, float]] = defaultdict(
         lambda: {"pnl": 0.0, "legs": 0, "last": ""})
     by_day: dict[str, float] = defaultdict(float)
-    by_symbol: dict[str, float] = defaultdict(float)  # realized OPT premium per name
+    by_symbol: dict[str, float] = defaultdict(float)   # realized OPT premium per name
+    calls_by_symbol: dict[str, float] = defaultdict(float)  # CALL-only (covered-call 收租)
     realized_window = 0.0
     realized_month = 0.0
 
@@ -60,6 +61,8 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
             a["last"] = d
         by_day[d] += rp
         by_symbol[sym] += rp
+        if (t.get("right") or "").upper() == "CALL":
+            calls_by_symbol[sym] += rp
         realized_window += rp
         try:
             td = dt.date.fromisoformat(d)
@@ -107,6 +110,7 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None) -> dict[s
         "realized_bars": realized_bars,
         "open_dates": open_dates,
         "realized_by_symbol": dict(by_symbol),
+        "realized_calls_by_symbol": dict(calls_by_symbol),
     }
 
 

@@ -85,11 +85,15 @@ class SnapshotProvider(PortfolioProvider):
         pf.realized_period = t["realized_period"]
         pf.realized_bars = t["realized_bars"]
 
-        # attribute realized option premium per name to the stock lot's cost
-        # basis (covered-call / put premium collected → lowers 有效成本)
+        # attribute covered-call premium per name to the stock lot's cost basis
+        # (收租 → lowers 有效成本). Only realized CALL premium counts here —
+        # short-put P&L is separate income, not a covered-call on these shares.
+        # Fall back to total realized when trades carry no put/call tag.
+        calls_by_sym = t.get("realized_calls_by_symbol", {})
         by_sym = t.get("realized_by_symbol", {})
+        src = calls_by_sym if calls_by_sym else by_sym
         for lot in pf.lots:
-            prem = by_sym.get(lot.ticker, 0.0)
+            prem = src.get(lot.ticker, 0.0)
             if prem > 0:
                 lot.collected = prem
 
