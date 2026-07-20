@@ -45,12 +45,6 @@ def _date(trade_time: str) -> str:
     return (trade_time or "")[:10]
 
 
-def _hour(trade_time: str) -> str | None:
-    # ISO "YYYY-MM-DDTHH:MM:SSZ" -> "HH"
-    t = trade_time or ""
-    return t[11:13] if len(t) >= 13 and t[11:13].isdigit() else None
-
-
 def _stat(label: str, value: str, sub: str, color: str) -> dict[str, str]:
     return {"label": label, "value": value, "sub": sub, "color": color}
 
@@ -70,7 +64,6 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     n_month = 0
     by_sym: dict[str, dict[str, float]] = defaultdict(lambda: {"pnl": 0.0, "n": 0})
     by_day: dict[str, float] = defaultdict(float)
-    by_hour: dict[str, float] = defaultdict(float)
 
     for t, rp in zip(closes, rps):
         d = _date(t.get("trade_time", ""))
@@ -78,9 +71,6 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
         by_sym[sym]["pnl"] += rp
         by_sym[sym]["n"] += 1
         by_day[d] += rp
-        h = _hour(t.get("trade_time", ""))
-        if h is not None:
-            by_hour[h] += rp
         try:
             td = dt.date.fromisoformat(d)
         except ValueError:
@@ -163,22 +153,15 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
         "realizedColor": _pnl_color(v["pnl"]), "trades": f"{int(v['n'])} 笔",
     } for sym, v in ranked]
 
-    # daily realized bars (last 21 active days)
-    day_rows = sorted(by_day.items())[-21:]
-    hi_d = max([abs(v) for _, v in day_rows] + [1.0])
-    daily = [{
-        "date": d[5:], "text": _signed(v),
-        "h": f"{max(abs(v) / hi_d * 100, 6):.0f}%",
-        "color": GREEN if v >= 0 else RED,
-    } for d, v in day_rows]
+    # daily realized bars (last 30 active days) with a zero-baseline axis
+    day_rows = sorted(by_day.items())[-30:]
+    daily = _daily_chart(day_rows)
 
-    # hour-of-day profile (realized by hour)
-    hi_h = max([abs(v) for v in by_hour.values()] + [1.0])
-    hourly = [{
-        "label": f"{hh}:00", "text": _signed(by_hour[hh]),
-        "h": f"{max(abs(by_hour[hh]) / hi_h * 100, 6):.0f}%",
-        "color": GREEN if by_hour[hh] >= 0 else RED,
-    } for hh in sorted(by_hour)]
+    # cumulative realized curve over ALL trading days (the running equity line)
+    cumulative = _cum_curve(sorted(by_day.items()))
+
+    # weekly profit sweep records (move a % of a profitable week into wheel)
+    sweeps = _weekly_sweeps(by_day, settings.sweep_ratio)
 
     # recent trade log (most recent first)
     log = sorted(trades, key=lambda t: t.get("trade_time") or "", reverse=True)[:80]
@@ -204,9 +187,99 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
         "openSpreads": open_spreads,
         "bySymbol": by_symbol,
         "daily": daily,
-        "hourly": hourly,
+        "cumulative": cumulative,
+        "sweeps": sweeps,
         "ledger": ledger,
         "hasData": bool(trades or pf.intraday),
+    }
+
+
+def _daily_chart(day_rows: list[tuple[str, float]]) -> dict[str, Any]:
+    """Daily realized bars around a zero baseline, with axis value labels."""
+    if not day_rows:
+        return {"bars": [], "baseline": 0.5, "top": "$0", "bottom": "$0"}
+    vals = [v for _, v in day_rows]
+    hi = max(vals + [0.0])
+    lo = min(vals + [0.0])
+    rng = (hi - lo) or 1.0
+    bars = [{
+        "date": d[5:], "text": _signed(v),
+        "hFrac": abs(v) / rng, "up": v >= 0,
+        "color": GREEN if v >= 0 else RED,
+    } for d, v in day_rows]
+    return {"bars": bars, "baseline": hi / rng, "top": _signed(hi), "bottom": _signed(lo)}
+
+
+def _cum_curve(day_rows: list[tuple[str, float]]) -> dict[str, Any]:
+    """Running-sum equity line of daily realized P&L, as an SVG polyline."""
+    if len(day_rows) < 2:
+        last = day_rows[-1][1] if day_rows else 0.0
+        return {"line": "", "area": "", "yTop": _signed(last), "yBot": "$0",
+                "last": _signed(last), "xFirst": "", "xLast": "", "zeroFrac": None}
+    cum, series = 0.0, []
+    for d, v in day_rows:
+        cum += v
+        series.append((d, cum))
+    ys = [c for _, c in series]
+    lo = min(ys + [0.0])
+    hi = max(ys + [0.0])
+    rng = (hi - lo) or 1.0
+    n = len(series)
+    W, H = 960.0, 160.0
+
+    def X(i: int) -> float:
+        return 20 + i / (n - 1) * W
+
+    def Y(c: float) -> float:
+        return 10 + (hi - c) / rng * H
+
+    pts = [f"{X(i):.1f},{Y(c):.1f}" for i, (_, c) in enumerate(series)]
+    return {
+        "line": " ".join(pts),
+        "area": "M20,180 L" + " L".join(pts) + f" L{X(n - 1):.1f},180 Z",
+        "yTop": _signed(hi), "yBot": _signed(lo), "last": _signed(cum),
+        "xFirst": series[0][0][5:], "xLast": series[-1][0][5:],
+        "zeroFrac": (10 + (hi - 0.0) / rng * H) / 180 if lo < 0 < hi else None,
+    }
+
+
+def _weekly_sweeps(by_day: dict[str, float], ratio: float) -> dict[str, Any]:
+    """Group daily realized P&L into ISO weeks; suggest moving `ratio` of each
+    profitable week's net into the wheel account."""
+    weeks: dict[tuple[int, int], dict[str, Any]] = {}
+    for d, v in by_day.items():
+        try:
+            day = dt.date.fromisoformat(d)
+        except ValueError:
+            continue
+        iso = day.isocalendar()
+        key = (iso[0], iso[1])
+        w = weeks.setdefault(key, {"pnl": 0.0, "start": day, "end": day})
+        w["pnl"] += v
+        w["start"] = min(w["start"], day)
+        w["end"] = max(w["end"], day)
+
+    rows = []
+    total_sweep = 0.0
+    total_profit = 0.0
+    for key in sorted(weeks, reverse=True):
+        w = weeks[key]
+        pnl = w["pnl"]
+        sweep = pnl * ratio if pnl > 0 else 0.0
+        total_sweep += sweep
+        if pnl > 0:
+            total_profit += pnl
+        rows.append({
+            "week": f"{w['start'].month}/{w['start'].day}–{w['end'].month}/{w['end'].day}",
+            "pnlText": _signed(pnl), "pnlColor": _pnl_color(pnl),
+            "sweepText": _signed(sweep) if sweep else "—",
+            "sweepColor": TEAL if sweep else MUTE,
+        })
+    return {
+        "ratioPct": round(ratio * 100),
+        "rows": rows[:16],
+        "totalSweepText": _signed(total_sweep),
+        "totalProfitText": _signed(total_profit),
     }
 
 

@@ -1,7 +1,120 @@
-import type { IntradayDeck as IntradayData, IntradayBar, IntradayStat } from "../types";
+import type {
+  IntradayDeck as IntradayData,
+  IntradayStat,
+  DailyChart,
+  CumulativeCurve,
+  Sweeps,
+} from "../types";
 import { KpiStrip } from "./Strips";
 
 const LEDGER_COLS = "70px 74px 60px 128px 1fr";
+
+function CumulativePanel({ cum }: { cum: CumulativeCurve }) {
+  return (
+    <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
+        <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+          累计已实现曲线
+        </span>
+        <span className="mono" style={{ fontSize: 13, fontWeight: 600, color: "var(--green)" }}>{cum.last}</span>
+      </div>
+      {cum.line ? (
+        <div style={{ marginTop: 12, position: "relative" }}>
+          <svg viewBox="0 0 1000 190" preserveAspectRatio="none" style={{ width: "100%", height: 110, display: "block" }}>
+            {cum.zeroFrac != null && (
+              <line x1="20" x2="980" y1={cum.zeroFrac * 190} y2={cum.zeroFrac * 190} stroke="var(--line)" strokeWidth="1" strokeDasharray="4 4" />
+            )}
+            <path d={cum.area} fill="rgba(63,185,80,.10)" />
+            <polyline points={cum.line} fill="none" stroke="var(--green)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="mono" style={{ fontSize: 8.5, color: "var(--dim)", position: "absolute", top: 0, right: 2 }}>{cum.yTop}</div>
+          <div className="mono" style={{ fontSize: 8.5, color: "var(--dim)", position: "absolute", bottom: 14, right: 2 }}>{cum.yBot}</div>
+          <div className="mono" style={{ marginTop: 4, fontSize: 8.5, color: "var(--dim)", display: "flex", justifyContent: "space-between" }}>
+            <span>{cum.xFirst}</span>
+            <span>{cum.xLast}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="mono" style={{ marginTop: 12, fontSize: 10.5, color: "var(--mute)" }}>多记录几天后开始绘制</div>
+      )}
+    </div>
+  );
+}
+
+function DailyPanel({ daily }: { daily: DailyChart }) {
+  const H = 96;
+  return (
+    <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
+      <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>每日已实现盈亏</span>
+      {daily.bars.length > 0 ? (
+        <div style={{ marginTop: 12, display: "flex", gap: 10 }}>
+          {/* y-axis labels */}
+          <div className="mono" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", fontSize: 8.5, color: "var(--dim)", height: H, textAlign: "right", minWidth: 40 }}>
+            <span style={{ color: "var(--green)" }}>{daily.top}</span>
+            <span>$0</span>
+            <span style={{ color: "var(--red)" }}>{daily.bottom}</span>
+          </div>
+          {/* bars around the zero baseline */}
+          <div style={{ position: "relative", flex: 1, height: H }}>
+            <div style={{ position: "absolute", left: 0, right: 0, top: daily.baseline * H, borderTop: "1px dashed var(--line)" }} />
+            <div style={{ position: "absolute", inset: 0, display: "flex", gap: 2, alignItems: "stretch" }}>
+              {daily.bars.map((b, i) => (
+                <div key={i} title={`${b.date} ${b.text}`} style={{ flex: 1, position: "relative" }}>
+                  <div
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      right: 0,
+                      top: b.up ? `${daily.baseline * H - b.hFrac * H}px` : `${daily.baseline * H}px`,
+                      height: `${Math.max(b.hFrac * H, 1)}px`,
+                      background: b.color,
+                      borderRadius: b.up ? "2px 2px 0 0" : "0 0 2px 2px",
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="mono" style={{ marginTop: 12, fontSize: 10.5, color: "var(--mute)" }}>暂无平仓记录</div>
+      )}
+    </div>
+  );
+}
+
+function SweepPanel({ sweeps }: { sweeps: Sweeps }) {
+  return (
+    <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+          周度盈利归集 · {sweeps.ratioPct}%→Wheel
+        </span>
+      </div>
+      <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", gap: 8 }}>
+        <span className="mono" style={{ fontSize: 9.5, color: "var(--mute)" }}>
+          累计应归集 <span style={{ color: "var(--teal)", fontWeight: 600 }}>{sweeps.totalSweepText}</span>
+        </span>
+        <span className="mono" style={{ fontSize: 9.5, color: "var(--dim)" }}>盈利周合计 {sweeps.totalProfitText}</span>
+      </div>
+      <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 7, maxHeight: 210, overflowY: "auto" }}>
+        <div className="mono" style={{ display: "grid", gridTemplateColumns: "1fr 84px 84px", fontSize: 8.5, color: "var(--dim)", textTransform: "uppercase", letterSpacing: ".04em", paddingBottom: 4, borderBottom: "1px solid var(--line-2)" }}>
+          <span>周</span>
+          <span style={{ textAlign: "right" }}>本周盈亏</span>
+          <span style={{ textAlign: "right" }}>应转入</span>
+        </div>
+        {sweeps.rows.map((r, i) => (
+          <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 84px 84px", alignItems: "baseline" }}>
+            <span className="mono" style={{ fontSize: 10.5, color: "var(--gray)" }}>{r.week}</span>
+            <span className="mono" style={{ fontSize: 11, textAlign: "right", fontWeight: 600, color: r.pnlColor }}>{r.pnlText}</span>
+            <span className="mono" style={{ fontSize: 11, textAlign: "right", fontWeight: 600, color: r.sweepColor }}>{r.sweepText}</span>
+          </div>
+        ))}
+        {sweeps.rows.length === 0 && <div className="mono" style={{ fontSize: 10.5, color: "var(--mute)" }}>暂无完整交易周</div>}
+      </div>
+    </div>
+  );
+}
 
 function StatsGrid({ stats }: { stats: IntradayStat[] }) {
   return (
@@ -23,37 +136,6 @@ function StatsGrid({ stats }: { stats: IntradayStat[] }) {
           <span className="mono" style={{ fontSize: 9, color: "var(--dim)" }}>{s.sub}</span>
         </div>
       ))}
-    </div>
-  );
-}
-
-function BarPanel({ title, bars, showLabels }: { title: string; bars: IntradayBar[]; showLabels?: boolean }) {
-  return (
-    <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
-      <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>{title}</span>
-      {bars.length > 0 ? (
-        <>
-          <div style={{ marginTop: 14, display: "flex", gap: 3, height: 88, alignItems: "flex-end" }}>
-            {bars.map((b, i) => (
-              <div
-                key={i}
-                title={`${b.label ?? b.date} ${b.text}`}
-                style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%" }}
-              >
-                <div style={{ height: b.h, background: b.color, borderRadius: "2px 2px 0 0" }} />
-              </div>
-            ))}
-          </div>
-          {showLabels && (
-            <div className="mono" style={{ marginTop: 6, fontSize: 8.5, color: "var(--dim)", display: "flex", justifyContent: "space-between" }}>
-              <span>{bars[0]?.label ?? bars[0]?.date}</span>
-              <span>{bars[bars.length - 1]?.label ?? bars[bars.length - 1]?.date}</span>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="mono" style={{ marginTop: 12, fontSize: 10.5, color: "var(--mute)" }}>暂无平仓记录</div>
-      )}
     </div>
   );
 }
@@ -191,8 +273,9 @@ export default function IntradayDeck({ data }: { data: IntradayData }) {
 
         {/* right rail */}
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <BarPanel title="每日已实现盈亏" bars={data.daily} showLabels />
-          <BarPanel title="时段分布(按小时)" bars={data.hourly} showLabels />
+          <CumulativePanel cum={data.cumulative} />
+          <DailyPanel daily={data.daily} />
+          <SweepPanel sweeps={data.sweeps} />
           <div style={{ padding: "16px 18px" }}>
             <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
               按标的已实现盈亏

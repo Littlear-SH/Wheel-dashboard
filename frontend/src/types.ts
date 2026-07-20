@@ -229,12 +229,45 @@ export interface IntradayStat {
   color: string;
 }
 
-export interface IntradayBar {
-  label?: string;
-  date?: string;
+export interface DailyBar {
+  date: string;
   text: string;
-  h: string;
+  hFrac: number;
+  up: boolean;
   color: string;
+}
+
+export interface DailyChart {
+  bars: DailyBar[];
+  baseline: number; // 0..1 from top where the zero line sits
+  top: string;
+  bottom: string;
+}
+
+export interface CumulativeCurve {
+  line: string;
+  area: string;
+  yTop: string;
+  yBot: string;
+  last: string;
+  xFirst: string;
+  xLast: string;
+  zeroFrac: number | null;
+}
+
+export interface SweepRow {
+  week: string;
+  pnlText: string;
+  pnlColor: string;
+  sweepText: string;
+  sweepColor: string;
+}
+
+export interface Sweeps {
+  ratioPct: number;
+  rows: SweepRow[];
+  totalSweepText: string;
+  totalProfitText: string;
 }
 
 export interface IntradayBySymbol {
@@ -267,8 +300,9 @@ export interface IntradayDeck {
   stats: IntradayStat[];
   openSpreads: IntradaySpread[];
   bySymbol: IntradayBySymbol[];
-  daily: IntradayBar[];
-  hourly: IntradayBar[];
+  daily: DailyChart;
+  cumulative: CumulativeCurve;
+  sweeps: Sweeps;
   ledger: IntradayLedgerRow[];
   hasData: boolean;
 }

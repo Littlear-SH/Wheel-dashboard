@@ -50,8 +50,13 @@ class Settings:
     intraday_symbols: frozenset = frozenset(
         s for s in (os.getenv("WHEELDECK_INTRADAY_SYMBOLS")
                     or "SPX,SPXW,SPY,QQQ,IWM,DIA,NDX,RUT,VIX,"
-                      "ES,MES,NQ,MNQ,RTY,M2K,YM,MYM").upper().replace(" ", "").split(",")
+                      "ES,MES,NQ,MNQ,RTY,M2K,YM,MYM,"          # equity-index futures
+                      "GC,MGC,SI,SIL,HG,MHG").upper().replace(" ", "").split(",")  # metals
         if s)
+
+    # Weekly profit sweep: fraction of a profitable week's intraday P&L to move
+    # into the wheel account. Shown as a suggested-transfer record.
+    sweep_ratio: float = float(os.getenv("WHEELDECK_SWEEP_RATIO", "0.5") or 0.5)
 
 
 settings = Settings()
