@@ -1,40 +1,129 @@
 """Assemble data/ibkr_market.json — per-underlying spot + implied vol for greeks.
 
 Greeks are Black-Scholes-computed in the backend; they need each underlying's
-spot price and implied volatility, which come from IBKR market data. From a
-Claude session with the IBKR MCP:
-  1. resolve each underlying's conid via search_contracts (exact US symbol row),
-  2. get_price_snapshot(conid, ["last", "implied_vol_underlying"]),
-  3. collect into a simple {SYM: {"spot": .., "iv": ..}} JSON and run:
+spot price and implied volatility. Two ways to fill the file:
 
-     python -m app.refresh_market market_raw.json
+1) Yahoo Finance (free, no auth — good for cron alongside Flex):
 
-`market_raw.json` is either that mapping directly, or {"underlyings": {...}}.
-The file is git-ignored (derives from your real account's market data).
+       pip install yfinance
+       python -m app.refresh_market --yahoo
+
+   Reads the current snapshot (data/ibkr_snapshot.json), and for each option
+   underlying pulls spot + the ATM implied vol of the nearest position expiry
+   from Yahoo. This runs anywhere with internet — no IBKR gateway / MCP.
+   (Yahoo IV is end-of-day-ish; fine for a close-of-day greeks refresh.)
+
+2) A manual {SYM:{spot,iv}} dump (e.g. gathered via the IBKR MCP):
+
+       python -m app.refresh_market market_raw.json
+
+The file is git-ignored (derives from your real account's positions).
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import json
+import re
 from pathlib import Path
 
-_OUT = Path(__file__).resolve().parent.parent / "data" / "ibkr_market.json"
+_DATA = Path(__file__).resolve().parent.parent / "data"
+_OUT = _DATA / "ibkr_market.json"
+_SNAPSHOT = _DATA / "ibkr_snapshot.json"
+
+_MONTHS = {m: i for i, m in enumerate(
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], start=1)}
+# "AAPL Aug21'26 165 PUT @AMEX"
+_OPT_RE = re.compile(r"^(\S+)\s+([A-Z][a-z]{2})(\d{1,2})'(\d{2})\s+([\d.]+)\s+(PUT|CALL)\b")
+_INDEX = {"SPX", "SPXW", "NDX", "RUT", "VIX"}
+_CASH_EQUIV = {"BOXX", "SGOV", "BIL", "SHV", "USFR", "TFLO"}
+
+
+def _underlyings(snapshot: dict) -> dict[str, dt.date]:
+    """Map each option underlying -> its nearest (soonest) position expiry."""
+    out: dict[str, dt.date] = {}
+    for p in snapshot.get("positions", []):
+        if (p.get("asset_class") or "").upper() != "OPT":
+            continue
+        m = _OPT_RE.match(p.get("contract_description", ""))
+        if not m:
+            continue
+        sym = m.group(1)
+        if sym in _INDEX or sym in _CASH_EQUIV:
+            continue
+        exp = dt.date(2000 + int(m.group(4)), _MONTHS[m.group(2)], int(m.group(3)))
+        if sym not in out or exp < out[sym]:
+            out[sym] = exp
+    return out
+
+
+def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
+    try:
+        import yfinance as yf
+    except ImportError:
+        raise SystemExit("Yahoo mode needs yfinance:  pip install yfinance")
+
+    result: dict[str, dict] = {}
+    for sym, target in underlyings.items():
+        try:
+            t = yf.Ticker(sym)
+            spot = None
+            try:
+                spot = float(t.fast_info["lastPrice"])
+            except Exception:  # noqa: BLE001
+                hist = t.history(period="1d")
+                if len(hist):
+                    spot = float(hist["Close"].iloc[-1])
+            exps = list(t.options or [])
+            if not spot or not exps:
+                print(f"  {sym}: no spot/expiries, skipped")
+                continue
+            # nearest available expiry to the position's expiry
+            exp = min(exps, key=lambda e: abs(
+                (dt.date.fromisoformat(e) - target).days))
+            chain = t.option_chain(exp)
+            calls = chain.calls
+            if calls is None or len(calls) == 0:
+                print(f"  {sym}: empty chain, skipped")
+                continue
+            # ATM implied vol: strike closest to spot
+            idx = (calls["strike"] - spot).abs().idxmin()
+            iv = float(calls.loc[idx, "impliedVolatility"])
+            if iv <= 0:
+                print(f"  {sym}: iv unavailable, skipped")
+                continue
+            result[sym] = {"spot": round(spot, 4), "iv": round(iv, 4)}
+            print(f"  {sym}: spot {spot:.2f} · IV {iv:.1%} (exp {exp})")
+        except Exception as exc:  # noqa: BLE001
+            print(f"  {sym}: {exc}")
+    return result
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("raw", help="JSON: {SYM:{spot,iv}} or {underlyings:{...}}")
+    ap.add_argument("raw", nargs="?", help="JSON {SYM:{spot,iv}} (manual mode)")
+    ap.add_argument("--yahoo", action="store_true", help="pull spot+IV from Yahoo Finance")
+    ap.add_argument("--snapshot", default=str(_SNAPSHOT))
     ap.add_argument("--out", default=str(_OUT))
     ap.add_argument("--date", default=dt.date.today().isoformat())
     args = ap.parse_args()
 
-    data = json.loads(Path(args.raw).read_text())
-    underlyings = data.get("underlyings", data)
-    clean = {sym: {"spot": float(v["spot"]), "iv": round(float(v["iv"]), 4)}
-             for sym, v in underlyings.items()
-             if v.get("spot") and v.get("iv")}
-    out = {"captured_at": args.date, "source": "ibkr", "underlyings": clean}
+    if args.yahoo:
+        snap = json.loads(Path(args.snapshot).read_text())
+        unders = _underlyings(snap)
+        print(f"fetching spot+IV for {len(unders)} underlyings from Yahoo…")
+        clean = _from_yahoo(unders)
+    elif args.raw:
+        data = json.loads(Path(args.raw).read_text())
+        underlyings = data.get("underlyings", data)
+        clean = {sym: {"spot": float(v["spot"]), "iv": round(float(v["iv"]), 4)}
+                 for sym, v in underlyings.items() if v.get("spot") and v.get("iv")}
+    else:
+        raise SystemExit("give a raw JSON file, or use --yahoo")
+
+    out = {"captured_at": args.date, "source": "yahoo" if args.yahoo else "manual",
+           "underlyings": clean}
     Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(f"wrote {len(clean)} underlyings -> {args.out}")
 

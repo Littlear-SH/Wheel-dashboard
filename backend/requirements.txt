@@ -1,3 +1,8 @@
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 httpx==0.28.1
+
+# Optional: only for `python -m app.refresh_market --yahoo` (Greeks spot+IV
+# from Yahoo Finance). Not needed for positions/trades/Flex.
+#   pip install yfinance
+

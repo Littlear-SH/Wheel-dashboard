@@ -133,6 +133,25 @@ IBKR's market data gives IV and spot but not delta/gamma/theta/vega, so the
 backend computes them (`app/greeks.py`). The strip covers the Wheel/PMCC + stock
 book; **SPX index hedges are excluded** (their greeks need real index spot/IV).
 
+**For a fully-automated close-of-day refresh** (no gateway / MCP), pull spot+IV
+from **Yahoo Finance** — it works anywhere with internet, so it cron's alongside
+Flex:
+
+```bash
+pip install yfinance
+python -m app.refresh_market --yahoo   # reads the snapshot, writes ibkr_market.json
+```
+
+It reads `data/ibkr_snapshot.json`, and for each option underlying fetches spot +
+the ATM implied vol of the nearest position expiry. So a complete daily cron is:
+
+```cron
+# 1) positions / trades / cost / margin  (Flex — token only)
+5 13 * * 1-5   cd ~/Wheel-dashboard/backend && ./.venv/bin/python -m app.refresh_flex
+# 2) greeks spot+IV  (Yahoo — free, no auth)
+7 13 * * 1-5   cd ~/Wheel-dashboard/backend && ./.venv/bin/python -m app.refresh_market --yahoo
+```
+
 > **Privacy:** `ibkr_snapshot.json` and `ibkr_trades.json` hold your live
 > brokerage data and are **git-ignored** — never committed. Only
 > `ibkr_snapshot.example.json` (sanitized) is in the repo. The container is
@@ -164,9 +183,11 @@ Cron it for weekday mornings and the panel stays current on its own:
 0 13 * * 1-5  cd /path/to/Wheel-dashboard/backend && ./.venv/bin/python -m app.refresh_flex
 ```
 
-Flex is end-of-day and doesn't carry IV/spot, so the Greeks strip still needs
-`refresh_market` (a real-time source). Everything else — positions, cost basis,
-realized-premium ledger, exact days-held / annualized — comes straight from Flex.
+Flex is end-of-day and doesn't carry IV/spot, so the Greeks strip is filled
+separately — the easiest hands-off option is `python -m app.refresh_market
+--yahoo` (spot + IV from Yahoo Finance, see the Greeks section). Everything else
+— positions, cost basis, realized-premium ledger, exact days-held / annualized —
+comes straight from Flex.
 
 ## Connecting your real IBKR account (live gateway)
 
