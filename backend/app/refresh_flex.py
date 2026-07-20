@@ -77,6 +77,15 @@ def main() -> None:
         for sym, r in sorted(rp.items(), key=lambda kv: kv[1]["total"], reverse=True):
             print(f"    {sym:<6} PUT {r['PUT']:>9.0f}  CALL {r['CALL']:>9.0f}  "
                   f"合计 {r['total']:>9.0f}  ({r['n']} 笔)")
+    # order-id coverage — needed to combine spread legs into one round
+    from collections import Counter
+    n_oid = sum(1 for t in trades if t.get("order_id"))
+    oc = Counter(t.get("order_id") for t in trades if t.get("order_id"))
+    n_combo = sum(1 for v in oc.values() if v > 1)
+    print(f"  订单号: {n_oid}/{len(trades)} 笔带 ibOrderID · 识别多腿组合单 {n_combo} 个")
+    if trades and n_oid == 0:
+        print(f"    ⚠ 无订单号,价差无法合并 —— 成交样本属性: "
+              f"{ {k: v for k, v in trades[0].items() if k in ('symbol','order_id','trade_id','strike')} }")
     print("─────────────────────────────────────────────")
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
