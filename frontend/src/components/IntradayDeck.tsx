@@ -32,10 +32,11 @@ function DayLog({ days }: { days: IntradayDay[] }) {
                 border: "none",
                 cursor: "pointer",
                 textAlign: "left",
+                color: "var(--text)",
               }}
             >
               <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>{isOpen ? "▾" : "▸"}</span>
-              <span style={{ font: "700 13px 'Space Grotesk'" }}>{d.date}</span>
+              <span style={{ font: "700 13px 'Space Grotesk'", color: "var(--text)" }}>{d.date}</span>
               <span className="mono" style={{ fontSize: 10, color: "var(--mute)" }}>
                 {d.nRound} 回合 · 平仓 {d.nClose} · {d.winText}
               </span>

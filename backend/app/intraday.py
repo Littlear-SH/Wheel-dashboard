@@ -243,33 +243,42 @@ def _combo_row(g: list[dict[str, Any]], tm: str, is_close: bool,
     time = tm[11:16] if len(tm) >= 16 else ""
     action = "平" if is_close else "开"
     action_color = GOLD if is_close else BLUE
-    rights = {(t.get("right") or "") for t in g if t.get("right")}
 
-    if len(g) == 1:
-        t = g[0]
-        tag = t.get("right") or (t.get("sec_type") or "")
-        desc = f"{t.get('side', '')} {abs(float(t.get('size') or 0)):g} @ ${float(t.get('price') or 0):g}"
+    # aggregate partial fills of the SAME contract (right+strike+side) into one
+    # leg — so a 2-lot filled as 1+1 reads as "卖2×$7500", not a duplicate.
+    agg: dict[tuple, dict[str, Any]] = {}
+    order: list[tuple] = []
+    for t in g:
+        k = (t.get("right") or "", float(t.get("strike") or 0), t.get("side") or "")
+        if k not in agg:
+            agg[k] = {"size": 0.0, "notional": 0.0, "right": k[0],
+                      "strike": k[1], "side": k[2], "sec": t.get("sec_type") or ""}
+            order.append(k)
+        sz = abs(float(t.get("size") or 0))
+        agg[k]["size"] += sz
+        agg[k]["notional"] += sz * float(t.get("price") or 0)
+    legs = [agg[k] for k in order]
+
+    rights = {l["right"] for l in legs if l["right"]}
+    sides = {l["side"] for l in legs}
+    if len(legs) == 1:
+        tag = legs[0]["right"] or legs[0]["sec"]
+    elif len(rights) == 1:
+        r = next(iter(rights))
+        tag = f"{r} 价差" if len(sides) > 1 else f"{r} 组合"
     else:
-        if len(rights) == 1:
-            r = next(iter(rights))
-            sides = {t.get("side") for t in g}
-            tag = f"{r} 价差" if len(sides) > 1 else f"{r} 组合"
-        else:
-            tag = "组合"
-        parts = []
-        for t in g:
-            sd = "卖" if t.get("side") == "SELL" else "买"
-            stk = float(t.get("strike") or 0)
-            parts.append(f"{sd}{int(abs(float(t.get('size') or 0)))}×${stk:g}" if stk else
-                         f"{sd}{int(abs(float(t.get('size') or 0)))}")
-        desc = " / ".join(parts)
+        tag = "组合"
 
-    # net credit (open) or debit (close) for the whole combo
-    if net >= 0:
-        extra = f"净收 ${abs(net):,.0f}"
-    else:
-        extra = f"净付 ${abs(net):,.0f}"
+    parts = []
+    for l in legs:
+        sd = "卖" if l["side"] == "SELL" else "买"
+        avg = (l["notional"] / l["size"]) if l["size"] else 0.0
+        sz = int(l["size"]) if l["size"] == int(l["size"]) else l["size"]
+        head = f"{sd}{sz}×${l['strike']:g}" if l["strike"] else f"{sd}{sz}"
+        parts.append(head + (f" @${avg:g}" if avg else ""))
+    desc = " / ".join(parts)
 
+    extra = f"净收 ${abs(net):,.0f}" if net >= 0 else f"净付 ${abs(net):,.0f}"
     return {
         "time": time, "t": sym, "tag": tag,
         "action": action, "actionColor": action_color,
