@@ -26,9 +26,14 @@ fail=0
 
 echo "== 1/3 Flex · 持仓 / 成交 / 成本 / 保证金 / 现金 =="
 if [ -n "${FLEX_TOKEN:-}" ] && [ -n "${FLEX_QUERY_ID:-}" ]; then
-  "$PY" -m app.refresh_flex || { echo "  ⚠ Flex 拉取失败"; fail=$((fail + 1)); }
+  "$PY" -m app.refresh_flex || { echo "  ⚠ Flex(主账户)拉取失败"; fail=$((fail + 1)); }
 else
   echo "  跳过:未设置 FLEX_TOKEN / FLEX_QUERY_ID(见 backend/.env.example)"
+fi
+# dedicated intraday sub-account, if configured → separate files (Intraday deck)
+if [ -n "${FLEX_QUERY_ID_INTRADAY:-}" ]; then
+  echo "-- Flex · 日内子账户 --"
+  "$PY" -m app.refresh_flex --intraday || { echo "  ⚠ Flex(日内)拉取失败"; fail=$((fail + 1)); }
 fi
 
 echo "== 2/3 Yahoo · Greeks 现价 + IV =="

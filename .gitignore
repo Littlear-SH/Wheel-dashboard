@@ -29,3 +29,6 @@ backend/data/ibkr_trades.json
 backend/data/ibkr_market.json
 backend/data/flex_last.xml
 backend/data/sweeps.jsonl
+backend/data/intraday_snapshot.json
+backend/data/intraday_trades.json
+backend/data/intraday_flex_last.xml

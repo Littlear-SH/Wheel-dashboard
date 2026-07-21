@@ -1,6 +1,8 @@
 """FastAPI app — serves the computed Wheel Deck dashboard view model."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,6 +11,9 @@ from .intraday import build_intraday
 from .metrics import build_dashboard
 from .providers import get_provider
 from .providers.mock import MockProvider
+from .providers.snapshot import SnapshotProvider
+
+_DATA = Path(__file__).resolve().parent.parent / "data"
 
 app = FastAPI(title="Wheel Deck API", version="0.1.0")
 
@@ -55,11 +60,20 @@ def dashboard(response: Response) -> dict:
 
 @app.get("/api/intraday")
 def intraday(response: Response) -> dict:
-    """Intraday / hedge deck — day-trade activity on the index & broad-ETF
-    instruments kept out of the Wheel deck (see config.intraday_symbols)."""
+    """Intraday / hedge deck.
+
+    When a dedicated intraday sub-account has been pulled (data/
+    intraday_snapshot.json), read it directly — that whole account is
+    intraday. Otherwise fall back to the main account, filtered to the
+    intraday/hedge instruments (single-account mode)."""
     warning = None
+    intr_snap = _DATA / "intraday_snapshot.json"
     try:
-        provider = get_provider()
+        if intr_snap.exists():
+            provider = SnapshotProvider(path=intr_snap,
+                                        trades_path=_DATA / "intraday_trades.json")
+        else:
+            provider = get_provider()
         portfolio = provider.get_portfolio()
     except Exception as exc:  # noqa: BLE001 — surface as a soft fallback
         if settings.provider == "mock":

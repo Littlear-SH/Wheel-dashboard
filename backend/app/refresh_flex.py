@@ -33,21 +33,37 @@ _DATA = Path(__file__).resolve().parent.parent / "data"
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--token", default=settings.flex_token)
-    ap.add_argument("--query", default=settings.flex_query_id)
-    ap.add_argument("--account", default="IBKR")
+    ap.add_argument("--token", default=None)
+    ap.add_argument("--query", default=None)
+    ap.add_argument("--account", default=None)
     ap.add_argument("--out-dir", default=str(_DATA))
     ap.add_argument("--date", default=dt.date.today().isoformat())
     ap.add_argument("--period", default="Flex")
+    ap.add_argument("--intraday", action="store_true",
+                    help="pull the dedicated intraday sub-account into separate files")
     args = ap.parse_args()
 
-    xml = flex.fetch_statement(args.token, args.query, settings.flex_base_url,
+    # main (wheel) account vs the dedicated intraday sub-account → separate files
+    if args.intraday:
+        token = args.token or settings.flex_token_intraday
+        query = args.query or settings.flex_query_id_intraday
+        account = args.account or "IBKR-Intraday"
+        snap_name, trades_name, xml_name = ("intraday_snapshot.json",
+                                            "intraday_trades.json", "intraday_flex_last.xml")
+    else:
+        token = args.token or settings.flex_token
+        query = args.query or settings.flex_query_id
+        account = args.account or "IBKR"
+        snap_name, trades_name, xml_name = ("ibkr_snapshot.json",
+                                            "ibkr_trades.json", "flex_last.xml")
+
+    xml = flex.fetch_statement(token, query, settings.flex_base_url,
                                max_wait=settings.flex_max_wait)
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     # keep the raw statement so field names can be inspected when parsing looks off
-    (out / "flex_last.xml").write_text(xml)
+    (out / xml_name).write_text(xml)
 
     positions = flex.parse_positions(xml)
     trades = flex.parse_trades(xml)
@@ -113,12 +129,12 @@ def main() -> None:
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
 
     snapshot = {
-        "captured_at": args.date, "account_id": args.account,
+        "captured_at": args.date, "account_id": account,
         "summary": nav,
         "balances": {"unrealized_pnl": total_upnl},
         "positions": positions,
     }
-    (out / "ibkr_snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False))
+    (out / snap_name).write_text(json.dumps(snapshot, ensure_ascii=False))
 
     # ---- accumulate trades across daily pulls (never lose history) ----------
     # Each Flex pull only covers the query's date window; overwriting would drop
@@ -133,7 +149,7 @@ def main() -> None:
                                               ("symbol", "right", "side", "size", "price", "trade_time"))
 
     merged: dict[str, dict] = {}
-    trades_file = out / "ibkr_trades.json"
+    trades_file = out / trades_name
     if trades_file.exists():
         try:
             prev = json.loads(trades_file.read_text()).get("trades", [])

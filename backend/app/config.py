@@ -58,6 +58,11 @@ class Settings:
     # then get a Flex token. See refresh_flex.py.
     flex_token: str = os.getenv("FLEX_TOKEN", "")
     flex_query_id: str = os.getenv("FLEX_QUERY_ID", "")
+    # Separate Flex query for the dedicated intraday sub-account (Intraday deck
+    # reads it, Wheel deck reads the main account). The same Flex token usually
+    # works across a user's accounts; override the token only if yours doesn't.
+    flex_query_id_intraday: str = os.getenv("FLEX_QUERY_ID_INTRADAY", "")
+    flex_token_intraday: str = os.getenv("FLEX_TOKEN_INTRADAY", "") or os.getenv("FLEX_TOKEN", "")
     flex_base_url: str = os.getenv(
         "FLEX_BASE_URL",
         "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",
