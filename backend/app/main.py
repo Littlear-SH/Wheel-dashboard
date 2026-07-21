@@ -1,7 +1,7 @@
 """FastAPI app — serves the computed Wheel Deck dashboard view model."""
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
@@ -27,7 +27,7 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/dashboard")
-def dashboard() -> dict:
+def dashboard(response: Response) -> dict:
     """Full dashboard view model.
 
     The take-profit target is fixed at 50% (see metrics.TP_TARGET); positions
@@ -49,11 +49,12 @@ def dashboard() -> dict:
     data = build_dashboard(portfolio)
     if warning:
         data["meta"]["warning"] = warning
+    response.headers["Cache-Control"] = "no-store"
     return data
 
 
 @app.get("/api/intraday")
-def intraday() -> dict:
+def intraday(response: Response) -> dict:
     """Intraday / hedge deck — day-trade activity on the index & broad-ETF
     instruments kept out of the Wheel deck (see config.intraday_symbols)."""
     warning = None
@@ -69,4 +70,5 @@ def intraday() -> dict:
     data = build_intraday(portfolio)
     if warning:
         data["meta"]["warning"] = warning
+    response.headers["Cache-Control"] = "no-store"
     return data

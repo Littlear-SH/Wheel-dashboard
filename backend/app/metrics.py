@@ -672,6 +672,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
             "tpPct": round(TP_TARGET * 100),
             "earlyFloorPct": round(EARLY_FLOOR * 100),
             "greeksAvailable": pf.greeks_available,
+            "asOf": pf.captured_at,
         },
         "kpis": kpis,
         "stratAlloc": strat_alloc,

@@ -7,6 +7,7 @@ export interface Meta {
   tpPct: number; // fixed take-profit target (50)
   earlyFloorPct: number; // early-take-profit floor (40)
   greeksAvailable: boolean;
+  asOf?: string; // snapshot capture date (freshness)
   warning?: string;
 }
 

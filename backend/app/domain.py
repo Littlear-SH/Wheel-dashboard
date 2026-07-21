@@ -158,6 +158,7 @@ class Portfolio:
     source: str                                   # "mock" | "ibkr"
     status: str                                   # market/session status label
     balances: Balances
+    captured_at: str = ""                         # snapshot date (freshness)
     positions: list[OptionPosition] = field(default_factory=list)
     leaps: list[LeapPosition] = field(default_factory=list)
     lots: list[ShareLot] = field(default_factory=list)

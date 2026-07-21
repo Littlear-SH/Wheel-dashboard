@@ -169,7 +169,7 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     return {
         "meta": {
             "source": pf.source, "accountId": pf.account_id, "status": pf.status,
-            "symbols": sorted(syms),
+            "symbols": sorted(syms), "asOf": pf.captured_at,
         },
         "kpis": kpis,
         "stats": stats,

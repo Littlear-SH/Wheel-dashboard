@@ -226,7 +226,8 @@ def parse_portfolio(
     balances.boxx = cash_equiv  # BOXX / cash-equivalent ETFs held
     return Portfolio(
         account_id=account_id, source="ibkr", status="OPEN",
-        balances=balances, positions=positions, leaps=leaps, lots=lots,
+        balances=balances, captured_at=(captured_at or ""),
+        positions=positions, leaps=leaps, lots=lots,
         others=others, intraday=intraday, ledger=[], events={}, equity_history=[],
         premium_target=1500, greeks_available=False,
     )

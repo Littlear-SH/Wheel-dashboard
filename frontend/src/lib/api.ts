@@ -1,7 +1,8 @@
 import type { Dashboard, IntradayDeck } from "../types";
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  // never serve a stale cached response — the snapshot changes on each refresh
+  const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail ?? `请求失败 (${res.status})`);

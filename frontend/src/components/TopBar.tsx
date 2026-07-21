@@ -6,6 +6,7 @@ interface Props {
   source: string;
   accountId: string;
   status: string;
+  asOf?: string; // snapshot date (freshness)
   tpPct?: number; // wheel deck only — shows the take-profit badge
 }
 
@@ -14,7 +15,7 @@ const DECKS: { key: DeckKey; name: string; accent: string; tag: string }[] = [
   { key: "intraday", name: "INTRADAY", accent: "var(--blue)", tag: "日内 / 对冲 · 交易记录台" },
 ];
 
-export default function TopBar({ deck, onDeck, source, accountId, status, tpPct }: Props) {
+export default function TopBar({ deck, onDeck, source, accountId, status, asOf, tpPct }: Props) {
   const active = DECKS.find((d) => d.key === deck) ?? DECKS[0];
   return (
     <div
@@ -73,6 +74,9 @@ export default function TopBar({ deck, onDeck, source, accountId, status, tpPct 
           {source === "ibkr" ? "IBKR 实盘" : "演示数据"}
           {accountId && accountId !== "DEMO" ? ` · ${accountId}` : ""}
         </span>
+        {asOf && (
+          <span className="mono" style={{ fontSize: 9, color: "var(--dim)" }}>数据截至 {asOf}</span>
+        )}
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>

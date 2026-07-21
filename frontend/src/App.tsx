@@ -41,6 +41,7 @@ export default function App() {
           source={m?.source ?? "…"}
           accountId={m?.accountId ?? ""}
           status={m?.status ?? "加载中"}
+          asOf={(m as { asOf?: string } | undefined)?.asOf}
           tpPct={wheel?.meta.tpPct}
         />
 
