@@ -147,7 +147,7 @@ def _norm_position(el: ET.Element) -> Optional[dict[str, Any]]:
     }
 
 
-def parse_positions(xml: str) -> list[dict[str, Any]]:
+def parse_positions(xml: str, account_id: Optional[str] = None) -> list[dict[str, Any]]:
     """OpenPositions -> normalized rows, **aggregated by conid**.
 
     IBKR can report one position as several lots (e.g. 100 + 35 + 65 shares).
@@ -161,6 +161,8 @@ def parse_positions(xml: str) -> list[dict[str, Any]]:
     """
     root = ET.fromstring(xml)
     els = list(root.iter("OpenPosition"))
+    if account_id:  # one statement can carry several accounts — keep just this one
+        els = [el for el in els if (el.get("accountId") or "") == account_id]
     if any((el.get("levelOfDetail") or "").upper() == "SUMMARY" for el in els):
         els = [el for el in els if (el.get("levelOfDetail") or "").upper() == "SUMMARY"]
     agg: dict[str, dict[str, Any]] = {}
@@ -256,11 +258,13 @@ def sample_trade_attrs(xml: str, symbols: set[str], limit: int = 3) -> list[dict
     return out
 
 
-def parse_trades(xml: str) -> list[dict[str, Any]]:
+def parse_trades(xml: str, account_id: Optional[str] = None) -> list[dict[str, Any]]:
     """Trades -> normalized rows (trades_parse shape) + conid / open-close."""
     root = ET.fromstring(xml)
     out: list[dict[str, Any]] = []
     for el in root.iter("Trade"):
+        if account_id and (el.get("accountId") or "") != account_id:
+            continue
         asset = (el.get("assetCategory") or "").upper()
         ac = "OPT" if asset in ("OPT", "FOP") else ("STK" if asset in ("STK", "ETF", "FUND") else asset)
         dt_raw = el.get("dateTime") or el.get("tradeDate") or ""
@@ -318,17 +322,21 @@ def _iso(raw: str) -> str:
     return f"{iso}T00:00:00Z"
 
 
-def parse_nav(xml: str) -> dict[str, float]:
+def parse_nav(xml: str, account_id: Optional[str] = None) -> dict[str, float]:
     """NAV / cash / unrealized from EquitySummary or CashReport, if present."""
     root = ET.fromstring(xml)
     summary: dict[str, float] = {}
-    # EquitySummaryByReportDateInBase: take the latest row's total
+    # EquitySummaryByReportDateInBase: latest row's total (for this account)
     rows = list(root.iter("EquitySummaryByReportDateInBase"))
+    if account_id:
+        rows = [r for r in rows if (r.get("accountId") or "") == account_id]
     if rows:
         last = rows[-1]
         summary["net_liquidation"] = _f(last, "total")
         summary["total_cash_value"] = _f(last, "cash", "cashSettled")
     for cr in root.iter("CashReportCurrency"):
+        if account_id and (cr.get("accountId") or "") != account_id:
+            continue
         if (cr.get("currency") or "").upper() in ("BASE", "USD"):
             summary.setdefault("total_cash_value", _f(cr, "endingCash", "endingSettledCash"))
     return summary

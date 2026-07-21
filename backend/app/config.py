@@ -63,6 +63,11 @@ class Settings:
     # works across a user's accounts; override the token only if yours doesn't.
     flex_query_id_intraday: str = os.getenv("FLEX_QUERY_ID_INTRADAY", "")
     flex_token_intraday: str = os.getenv("FLEX_TOKEN_INTRADAY", "") or os.getenv("FLEX_TOKEN", "")
+    # Alternatively, ONE Flex query can cover both accounts; split it by account
+    # id (Uxxxxxxx). Set the intraday account id (and optionally the wheel one)
+    # and a single refresh pull writes both decks' files.
+    flex_account_intraday: str = os.getenv("FLEX_ACCOUNT_INTRADAY", "")
+    flex_account_wheel: str = os.getenv("FLEX_ACCOUNT_WHEEL", "")
     flex_base_url: str = os.getenv(
         "FLEX_BASE_URL",
         "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",
