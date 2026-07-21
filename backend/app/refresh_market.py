@@ -59,11 +59,10 @@ def _underlyings(snapshot: dict) -> dict[str, dt.date]:
 
 
 def _atm_iv(chain, spot: float):
-    """Robust ATM implied vol: median of near-the-money call+put IVs, dropping
-    Yahoo's garbage near-zero placeholders. Returns None if nothing usable.
-
-    A single ATM strike's impliedVolatility is often a stale ~0 value on Yahoo
-    (→ ~0 theta). The median over strikes within ±15% of spot is stable.
+    """Robust ATM implied vol: median IV of near-the-money call+put strikes that
+    actually have a market (bid/last/volume/OI > 0), dropping Yahoo's stale
+    near-zero placeholders. Returns None if the chain has no usable IV — the
+    caller then tries another expiry.
     """
     import pandas as pd
 
@@ -74,13 +73,20 @@ def _atm_iv(chain, spot: float):
     allo = pd.concat(frames, ignore_index=True)
     if "impliedVolatility" not in allo or "strike" not in allo:
         return None
+
     sane = (allo["impliedVolatility"] > 0.02) & (allo["impliedVolatility"] < 5.0)
-    near = allo[sane & (allo["strike"] >= 0.85 * spot) & (allo["strike"] <= 1.15 * spot)]
-    if len(near) < 3:                       # too few near-money → widen to all sane strikes
-        near = allo[sane]
-    if not len(near):
-        return None
-    return float(near["impliedVolatility"].median())
+    near = (allo["strike"] >= 0.85 * spot) & (allo["strike"] <= 1.15 * spot)
+    # a real market: any of bid / lastPrice / volume / openInterest > 0
+    traded = pd.Series(False, index=allo.index)
+    for col in ("bid", "lastPrice", "volume", "openInterest"):
+        if col in allo:
+            traded = traded | (allo[col].fillna(0) > 0)
+
+    for mask in (sane & near & traded, sane & traded, sane & near):
+        sel = allo[mask]
+        if len(sel) >= 3:
+            return float(sel["impliedVolatility"].median())
+    return None
 
 
 def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
@@ -104,11 +110,19 @@ def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
             if not spot or not exps:
                 print(f"  {sym}: no spot/expiries, skipped")
                 continue
-            # nearest available expiry to the position's expiry
-            exp = min(exps, key=lambda e: abs(
-                (dt.date.fromisoformat(e) - target).days))
-            chain = t.option_chain(exp)
-            iv = _atm_iv(chain, spot)
+            today = dt.date.today()
+            # Candidate expiries: the one nearest the position's expiry, then a
+            # liquid near-term one (~20-45 DTE, most reliable IV). Try in order
+            # until a chain yields a real ATM IV.
+            near_target = min(exps, key=lambda e: abs((dt.date.fromisoformat(e) - target).days))
+            liquid = min(exps, key=lambda e: abs(
+                (dt.date.fromisoformat(e) - today).days - 30))
+            iv, exp = None, None
+            for e in dict.fromkeys([near_target, liquid]):  # ordered, deduped
+                iv = _atm_iv(t.option_chain(e), spot)
+                if iv is not None:
+                    exp = e
+                    break
             if iv is None:
                 print(f"  {sym}: iv unavailable, skipped")
                 continue
