@@ -58,6 +58,45 @@ def bs_greeks(spot: float, strike: float, dte: int, iv: float, is_call: bool,
     return {"delta": delta, "gamma": gamma, "theta": theta_yr / 365.0, "vega": vega}
 
 
+def bs_price(spot: float, strike: float, dte: int, iv: float, is_call: bool,
+             q: float = 0.0, r: float = R) -> float:
+    """Black-Scholes option price per share."""
+    T = max(dte, 0) / 365.0
+    intrinsic = max(0.0, (spot - strike) if is_call else (strike - spot))
+    if T <= 0 or iv <= 0 or spot <= 0 or strike <= 0:
+        return intrinsic
+    sig_rt = iv * math.sqrt(T)
+    d1 = (math.log(spot / strike) + (r - q + 0.5 * iv * iv) * T) / sig_rt
+    d2 = d1 - sig_rt
+    if is_call:
+        return spot * math.exp(-q * T) * _norm_cdf(d1) - strike * math.exp(-r * T) * _norm_cdf(d2)
+    return strike * math.exp(-r * T) * _norm_cdf(-d2) - spot * math.exp(-q * T) * _norm_cdf(-d1)
+
+
+def implied_vol(spot: float, strike: float, dte: int, price: float,
+                is_call: bool) -> Optional[float]:
+    """Back out implied vol from an option's market price by bisection.
+
+    Robust where Yahoo's own impliedVolatility column is garbage — it uses the
+    actual traded price. Returns None if the price is below intrinsic (no
+    time value to imply a vol from) or the search doesn't bracket.
+    """
+    T = max(dte, 0) / 365.0
+    intrinsic = max(0.0, (spot - strike) if is_call else (strike - spot))
+    if T <= 0 or price <= intrinsic or spot <= 0 or strike <= 0:
+        return None
+    lo, hi = 0.01, 5.0
+    if bs_price(spot, strike, dte, hi, is_call) < price:
+        return None  # price above what even 500% vol explains — bad quote
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if bs_price(spot, strike, dte, mid, is_call) > price:
+            hi = mid
+        else:
+            lo = mid
+    return 0.5 * (lo + hi)
+
+
 # rough beta-to-SPX for beta-weighting (default 1.3 for unlisted single names)
 _BETA = {
     "NVDA": 1.7, "AMD": 1.9, "INTC": 1.1, "IONQ": 2.2, "RKLB": 2.3, "MRVL": 1.7,

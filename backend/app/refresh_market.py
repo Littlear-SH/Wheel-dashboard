@@ -58,35 +58,33 @@ def _underlyings(snapshot: dict) -> dict[str, dt.date]:
     return out
 
 
-def _atm_iv(chain, spot: float):
-    """Robust ATM implied vol: median IV of near-the-money call+put strikes that
-    actually have a market (bid/last/volume/OI > 0), dropping Yahoo's stale
-    near-zero placeholders. Returns None if the chain has no usable IV — the
-    caller then tries another expiry.
-    """
-    import pandas as pd
+def _iv_from_chain(chain, spot: float, dte: int):
+    """Real ATM implied vol by inverting Black-Scholes on actual option prices
+    (median over near-money call+put mids). Robust where Yahoo's own IV column
+    is garbage. Returns None if no usable quotes."""
+    import pandas as pd  # noqa: F401
+    from .greeks import implied_vol
 
-    frames = [df for df in (getattr(chain, "calls", None), getattr(chain, "puts", None))
-              if df is not None and len(df)]
-    if not frames:
+    ivs: list[float] = []
+    for df, is_call in ((getattr(chain, "calls", None), True),
+                        (getattr(chain, "puts", None), False)):
+        if df is None or not len(df):
+            continue
+        near = df[(df["strike"] >= 0.90 * spot) & (df["strike"] <= 1.10 * spot)]
+        for _, row in near.iterrows():
+            bid = float(row.get("bid") or 0)
+            ask = float(row.get("ask") or 0)
+            last = float(row.get("lastPrice") or 0)
+            mid = (bid + ask) / 2 if bid > 0 and ask > 0 else (last if last > 0 else 0.0)
+            if mid <= 0:
+                continue
+            iv = implied_vol(spot, float(row["strike"]), dte, mid, is_call)
+            if iv and 0.03 < iv < 4.0:
+                ivs.append(iv)
+    if len(ivs) < 2:
         return None
-    allo = pd.concat(frames, ignore_index=True)
-    if "impliedVolatility" not in allo or "strike" not in allo:
-        return None
-
-    sane = (allo["impliedVolatility"] > 0.02) & (allo["impliedVolatility"] < 5.0)
-    near = (allo["strike"] >= 0.85 * spot) & (allo["strike"] <= 1.15 * spot)
-    # a real market: any of bid / lastPrice / volume / openInterest > 0
-    traded = pd.Series(False, index=allo.index)
-    for col in ("bid", "lastPrice", "volume", "openInterest"):
-        if col in allo:
-            traded = traded | (allo[col].fillna(0) > 0)
-
-    for mask in (sane & near & traded, sane & traded, sane & near):
-        sel = allo[mask]
-        if len(sel) >= 3:
-            return float(sel["impliedVolatility"].median())
-    return None
+    ivs.sort()
+    return ivs[len(ivs) // 2]
 
 
 def _hist_vol(t, window: int = 21):
@@ -134,30 +132,24 @@ def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
                 print(f"  {sym}: no spot/expiries, skipped")
                 continue
             today = dt.date.today()
-            # Candidate expiries: the one nearest the position's expiry, then a
-            # liquid near-term one (~20-45 DTE, most reliable IV). Try in order
-            # until a chain yields a real ATM IV.
-            near_target = min(exps, key=lambda e: abs((dt.date.fromisoformat(e) - target).days))
+            # Prefer real IV inverted from option prices on a liquid near-term
+            # expiry (and the position-nearest one); fall back to historical vol.
             liquid = min(exps, key=lambda e: abs(
                 (dt.date.fromisoformat(e) - today).days - 30))
-            iv_opt, exp = None, None
-            for e in dict.fromkeys([near_target, liquid]):  # ordered, deduped
-                iv_opt = _atm_iv(t.option_chain(e), spot)
-                if iv_opt is not None:
-                    exp = e
+            near_target = min(exps, key=lambda e: abs((dt.date.fromisoformat(e) - target).days))
+            iv, src = None, ""
+            for e in dict.fromkeys([liquid, near_target]):  # ordered, deduped
+                dte = (dt.date.fromisoformat(e) - today).days
+                cand = _iv_from_chain(t.option_chain(e), spot, dte)
+                if cand is not None and 0.05 <= cand <= 3.5:
+                    iv, src = cand, f"IV {e}"
                     break
-            # Prefer a plausible option IV; otherwise fall back to historical vol.
-            if iv_opt is not None and 0.10 <= iv_opt <= 3.0:
-                iv, src = iv_opt, f"IV {exp}"
-            else:
+            if iv is None:                    # option prices unusable → historical vol
                 hv = _hist_vol(t)
-                if hv is not None:
-                    iv, src = hv, "HV·1m"
-                elif iv_opt is not None:
-                    iv, src = iv_opt, f"IV {exp}"
-                else:
+                if hv is None:
                     print(f"  {sym}: iv/hv unavailable, skipped")
                     continue
+                iv, src = hv, "HV·1m"
             result[sym] = {"spot": round(spot, 4), "iv": round(iv, 4)}
             print(f"  {sym}: spot {spot:.2f} · vol {iv:.1%} ({src})")
         except Exception as exc:  # noqa: BLE001
