@@ -89,6 +89,29 @@ def _atm_iv(chain, spot: float):
     return None
 
 
+def _hist_vol(t, window: int = 21):
+    """Annualized historical volatility from ~1 month of daily returns.
+
+    Always available (needs only price history) and sane — used when Yahoo's
+    option implied-vol is missing or garbage. A reasonable vol proxy for greeks.
+    """
+    try:
+        import numpy as np
+        hist = t.history(period="3mo")
+    except Exception:  # noqa: BLE001
+        return None
+    if hist is None or "Close" not in hist:
+        return None
+    closes = hist["Close"].dropna()
+    if len(closes) < 10:
+        return None
+    rets = np.log(closes / closes.shift(1)).dropna().tail(window)
+    if len(rets) < 5:
+        return None
+    hv = float(rets.std(ddof=1)) * (252 ** 0.5)
+    return hv if hv > 0 else None
+
+
 def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
     try:
         import yfinance as yf
@@ -117,17 +140,26 @@ def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
             near_target = min(exps, key=lambda e: abs((dt.date.fromisoformat(e) - target).days))
             liquid = min(exps, key=lambda e: abs(
                 (dt.date.fromisoformat(e) - today).days - 30))
-            iv, exp = None, None
+            iv_opt, exp = None, None
             for e in dict.fromkeys([near_target, liquid]):  # ordered, deduped
-                iv = _atm_iv(t.option_chain(e), spot)
-                if iv is not None:
+                iv_opt = _atm_iv(t.option_chain(e), spot)
+                if iv_opt is not None:
                     exp = e
                     break
-            if iv is None:
-                print(f"  {sym}: iv unavailable, skipped")
-                continue
+            # Prefer a plausible option IV; otherwise fall back to historical vol.
+            if iv_opt is not None and 0.10 <= iv_opt <= 3.0:
+                iv, src = iv_opt, f"IV {exp}"
+            else:
+                hv = _hist_vol(t)
+                if hv is not None:
+                    iv, src = hv, "HV·1m"
+                elif iv_opt is not None:
+                    iv, src = iv_opt, f"IV {exp}"
+                else:
+                    print(f"  {sym}: iv/hv unavailable, skipped")
+                    continue
             result[sym] = {"spot": round(spot, 4), "iv": round(iv, 4)}
-            print(f"  {sym}: spot {spot:.2f} · IV {iv:.1%} (exp {exp})")
+            print(f"  {sym}: spot {spot:.2f} · vol {iv:.1%} ({src})")
         except Exception as exc:  # noqa: BLE001
             print(f"  {sym}: {exc}")
     return result
