@@ -27,8 +27,10 @@ def main() -> None:
     pf = prov.get_portfolio()
     nlv = pf.balances.portfolio_value
     prem_open = sum(p.entry - p.mark for p in pf.positions)
-    pts = history.record(date, nlv, prem_open)
-    print(f"  记录权益点 {date}:净值 ${nlv:,.0f} · 在场权利金 ${prem_open:,.0f} "
+    realized_total = pf.realized_window if pf.has_trades else None
+    pts = history.record(date, nlv, prem_open, realized=realized_total)
+    banked = f" · 累计已实现 ${realized_total:,.0f}" if realized_total is not None else ""
+    print(f"  记录权益点 {date}:净值 ${nlv:,.0f} · 在场权利金 ${prem_open:,.0f}{banked} "
           f"(共 {len(pts)} 个点)")
 
 

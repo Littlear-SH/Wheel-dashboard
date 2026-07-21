@@ -563,15 +563,24 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         prem_head = _fmt_usd(b.premium_ytd)
         prem_note = f"本月 {_signed(b.premium_month)} · 目标 {_fmt_usd(pf.premium_target)}"
     else:  # live/snapshot — record one point per day and plot the growing series
-        pts = history.record(dt.date.today().isoformat(), b.portfolio_value, prem_open)
-        series = [(_mmdd(p["date"]), float(p["nlv"]), float(p["prem"])) for p in pts]
-        eq_name, prem_name = "账户权益", "期权权利金(在场)"
+        # cumulative realized premium (banked from closes) when the blotter is
+        # attached; the curve plots this, not the fluctuating in-place value.
+        realized_total = pf.realized_window if pf.has_trades else None
+        pts = history.record(dt.date.today().isoformat(), b.portfolio_value,
+                             prem_open, realized=realized_total)
+        # prefer the realized series for the premium line; fall back to in-place
+        series = [(_mmdd(p["date"]), float(p["nlv"]),
+                   float(p["realized"]) if p.get("realized") is not None else float(p["prem"]))
+                  for p in pts]
+        eq_name = "账户权益"
         if pf.has_trades:  # real realized premium from the trade blotter
+            prem_name = "累计已实现权利金"
             prem_bars = _bars_from_values([v for _, v in pf.realized_bars])
             prem_head_label = f"已实现 · {pf.realized_period}"
             prem_head = _signed(pf.realized_window)
-            prem_note = f"本月 {_signed(pf.realized_month)} · 平仓成交累计"
+            prem_note = f"本月 {_signed(pf.realized_month)} · 平仓落袋累计"
         else:
+            prem_name = "期权权利金(在场浮动)"
             prem_bars = _prem_bars(series)
             prem_head_label = "期权权利金 · 在场浮动"
             prem_head = _signed(prem_open)

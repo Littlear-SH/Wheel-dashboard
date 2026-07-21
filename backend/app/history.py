@@ -39,8 +39,13 @@ def load(path: Optional[Path] = None) -> list[dict]:
     return points
 
 
-def record(date: str, nlv: float, premium: float, path: Optional[Path] = None) -> list[dict]:
+def record(date: str, nlv: float, premium: float, realized: Optional[float] = None,
+           path: Optional[Path] = None) -> list[dict]:
     """Upsert today's point (by date) and persist. Returns the full series.
+
+    `premium` is the in-place (unrealized) premium on open legs; `realized` is
+    the cumulative realized premium to date (from the blotter) when available —
+    the equity curve plots the latter so it reads as premium actually banked.
 
     Skips the write when the day's point is already present and unchanged, so
     repeated page loads don't churn the file.
@@ -48,6 +53,8 @@ def record(date: str, nlv: float, premium: float, path: Optional[Path] = None) -
     p = path or _path()
     points = load(p)
     new = {"date": date, "nlv": round(nlv, 2), "prem": round(premium, 2)}
+    if realized is not None:
+        new["realized"] = round(realized, 2)
 
     idx = next((i for i, d in enumerate(points) if d.get("date") == date), None)
     if idx is not None:
