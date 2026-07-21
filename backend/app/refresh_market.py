@@ -58,6 +58,31 @@ def _underlyings(snapshot: dict) -> dict[str, dt.date]:
     return out
 
 
+def _atm_iv(chain, spot: float):
+    """Robust ATM implied vol: median of near-the-money call+put IVs, dropping
+    Yahoo's garbage near-zero placeholders. Returns None if nothing usable.
+
+    A single ATM strike's impliedVolatility is often a stale ~0 value on Yahoo
+    (→ ~0 theta). The median over strikes within ±15% of spot is stable.
+    """
+    import pandas as pd
+
+    frames = [df for df in (getattr(chain, "calls", None), getattr(chain, "puts", None))
+              if df is not None and len(df)]
+    if not frames:
+        return None
+    allo = pd.concat(frames, ignore_index=True)
+    if "impliedVolatility" not in allo or "strike" not in allo:
+        return None
+    sane = (allo["impliedVolatility"] > 0.02) & (allo["impliedVolatility"] < 5.0)
+    near = allo[sane & (allo["strike"] >= 0.85 * spot) & (allo["strike"] <= 1.15 * spot)]
+    if len(near) < 3:                       # too few near-money → widen to all sane strikes
+        near = allo[sane]
+    if not len(near):
+        return None
+    return float(near["impliedVolatility"].median())
+
+
 def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
     try:
         import yfinance as yf
@@ -83,14 +108,8 @@ def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
             exp = min(exps, key=lambda e: abs(
                 (dt.date.fromisoformat(e) - target).days))
             chain = t.option_chain(exp)
-            calls = chain.calls
-            if calls is None or len(calls) == 0:
-                print(f"  {sym}: empty chain, skipped")
-                continue
-            # ATM implied vol: strike closest to spot
-            idx = (calls["strike"] - spot).abs().idxmin()
-            iv = float(calls.loc[idx, "impliedVolatility"])
-            if iv <= 0:
+            iv = _atm_iv(chain, spot)
+            if iv is None:
                 print(f"  {sym}: iv unavailable, skipped")
                 continue
             result[sym] = {"spot": round(spot, 4), "iv": round(iv, 4)}
