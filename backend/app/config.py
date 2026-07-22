@@ -75,6 +75,10 @@ class Settings:
     # How long to wait for IBKR to generate the statement (wide date ranges are
     # slower). Raise this if a big backfill query times out.
     flex_max_wait: float = float(os.getenv("FLEX_MAX_WAIT", "180") or 180)
+    # Manual margin fallback (used only when the Flex query doesn't carry
+    # per-position initial/maintenance margin columns). BP 使用率 = 初始保证金 ÷ 净值.
+    flex_init_margin: float = float(os.getenv("FLEX_INIT_MARGIN", "0") or 0)
+    flex_maint_margin: float = float(os.getenv("FLEX_MAINT_MARGIN", "0") or 0)
 
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))

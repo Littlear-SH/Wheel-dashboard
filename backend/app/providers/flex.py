@@ -144,6 +144,9 @@ def _norm_position(el: ET.Element) -> Optional[dict[str, Any]]:
         "average_price": cost, "market_price": mark,
         "unrealized_pnl": upnl, "daily_pnl": 0.0, "asset_class": ac,
         "conid": conid, "multiplier": mult,
+        # per-position margin (only present if the Flex query includes these cols)
+        "init_margin": abs(_f(el, "initialMarginRequirement", "initMarginReq")),
+        "maint_margin": abs(_f(el, "maintenanceMarginRequirement", "maintMarginReq")),
     }
 
 
@@ -189,6 +192,8 @@ def parse_positions(xml: str, account_id: Optional[str] = None) -> list[dict[str
         cur["position"] = tot
         cur["market_price"] = row["market_price"] or cur["market_price"]
         cur["unrealized_pnl"] += row["unrealized_pnl"]
+        cur["init_margin"] = cur.get("init_margin", 0.0) + row.get("init_margin", 0.0)
+        cur["maint_margin"] = cur.get("maint_margin", 0.0) + row.get("maint_margin", 0.0)
     return [agg[k] for k in order if agg[k]["position"] != 0]
 
 

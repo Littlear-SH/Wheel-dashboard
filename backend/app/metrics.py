@@ -448,18 +448,26 @@ def _premium_kpi(pf: Portfolio, b: Any) -> dict[str, Any]:
             "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
 
 
-def _wcea(pf: Portfolio) -> dict[str, Any]:
-    """Worst-case Equity Allocation — leverage gauge.
+def _underlying_capital(pf: Portfolio) -> dict[str, float]:
+    """Worst-case capital committed per underlying = cash-secured put principal
+    (if assigned) + held shares + LEAP market value."""
+    cap: dict[str, float] = {}
+    for p in pf.positions:
+        if p.kind == "PUT":
+            cap[p.ticker] = cap.get(p.ticker, 0.0) + p.collateral
+    for h in pf.lots:
+        cap[h.ticker] = cap.get(h.ticker, 0.0) + h.shares * h.last
+    for l in pf.leaps:
+        cap[l.ticker] = cap.get(l.ticker, 0.0) + l.now
+    return cap
 
-    If EVERY short put were assigned, total long exposure = current shares +
-    LEAP market value + put assignment principal (strike×100×contracts). As a
-    % of NLV: ≤100% means equity fully covers the worst case (no leverage);
-    above 100% the worst case needs margin — the excess is the leverage."""
+
+def _wcea(pf: Portfolio) -> dict[str, Any]:
+    """Worst-case Equity Allocation — leverage gauge. If EVERY short put were
+    assigned, total long exposure ÷ NLV: ≤100% equity-covered (no leverage),
+    above needs margin — the excess is the leverage."""
     nlv = pf.balances.portfolio_value or 1
-    put_principal = sum(p.collateral for p in pf.positions if p.kind == "PUT")
-    stock_mv = sum(h.shares * h.last for h in pf.lots)
-    leap_mv = sum(l.now for l in pf.leaps)
-    pct = (put_principal + stock_mv + leap_mv) / nlv * 100
+    pct = sum(_underlying_capital(pf).values()) / nlv * 100
     if pct <= 100:
         status, color = "无杠杆", GREEN
     elif pct <= 130:
@@ -469,6 +477,61 @@ def _wcea(pf: Portfolio) -> dict[str, Any]:
     return {"label": "最坏情况权益占用", "value": f"{pct:.0f}%",
             "target": "全PUT接货+持仓 ÷ 净值 · ≤100% 无杠杆",
             "status": status, "color": color}
+
+
+def _bp_usage(b: Any) -> dict[str, Any]:
+    """BP 使用率 = 初始保证金 ÷ 净值. Warn above 50%."""
+    nlv = b.portfolio_value or 0
+    if not b.initial_margin or not nlv:
+        return {"label": "BP 使用率", "value": "—", "target": "初始保证金 ÷ 净值 · ≤50%",
+                "status": "待接入保证金", "color": MUTE}
+    pct = b.initial_margin / nlv * 100
+    if pct <= 40:
+        status, color = "稳健", GREEN
+    elif pct <= 50:
+        status, color = "接近上限", GOLD
+    else:
+        status, color = "超阈值", RED
+    return {"label": "BP 使用率", "value": f"{pct:.0f}%",
+            "target": "初始保证金 ÷ 净值 · ≤50%", "status": status, "color": color}
+
+
+def _cash_coverage(pf: Portfolio) -> dict[str, Any]:
+    """现金覆盖率 = (现金 + BOXX) ÷ 全部卖PUT接货本金 — can you take assignment?"""
+    b = pf.balances
+    put_principal = sum(p.collateral for p in pf.positions if p.kind == "PUT")
+    cash = b.cash + b.boxx
+    if put_principal <= 0:
+        return {"label": "现金覆盖率(接货)", "value": "—", "target": "现金+BOXX ÷ 接货本金",
+                "status": "无卖PUT", "color": MUTE}
+    pct = cash / put_principal * 100
+    if pct >= 100:
+        status, color = "全额可接", GREEN
+    elif pct >= 50:
+        status, color = "部分覆盖", GOLD
+    else:
+        status, color = "缺口大", RED
+    return {"label": "现金覆盖率(接货)", "value": f"{pct:.0f}%",
+            "target": "现金+BOXX ÷ 接货本金", "status": status, "color": color}
+
+
+def _concentration(pf: Portfolio) -> dict[str, Any]:
+    """集中度 = 最大单一标的敞口 ÷ 净值."""
+    nlv = pf.balances.portfolio_value or 1
+    cap = _underlying_capital(pf)
+    if not cap:
+        return {"label": "最大单标的集中度", "value": "—", "target": "最大标的 ÷ 净值 · ≤25%",
+                "status": "无持仓", "color": MUTE}
+    top_sym = max(cap, key=cap.get)
+    pct = cap[top_sym] / nlv * 100
+    if pct <= 25:
+        status, color = "分散", GREEN
+    elif pct <= 40:
+        status, color = "偏集中", GOLD
+    else:
+        status, color = "过度集中", RED
+    return {"label": "最大单标的集中度", "value": f"{top_sym} {pct:.0f}%",
+            "target": "最大标的 ÷ 净值 · ≤25%", "status": status, "color": color}
 
 
 def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
@@ -725,7 +788,8 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
-        "health": [_wcea(pf)] + _health(b, net_theta),
+        "health": [_wcea(pf), _bp_usage(b), _cash_coverage(pf), _concentration(pf)]
+                  + _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),
         "stratCounts": strat_counts,

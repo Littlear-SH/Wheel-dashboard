@@ -68,9 +68,18 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
             p["days_held"] = d
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
+    # account initial/maintenance margin = sum of per-position margin from Flex
+    # (only if the query includes those columns); else the manual env fallback.
+    init_m = sum(p.get("init_margin", 0.0) for p in positions) or settings.flex_init_margin
+    maint_m = sum(p.get("maint_margin", 0.0) for p in positions) or settings.flex_maint_margin
+    balances = {"unrealized_pnl": total_upnl}
+    if init_m:
+        balances["initial_margin"] = init_m
+    if maint_m:
+        balances["maintenance_margin"] = maint_m
     snapshot = {
         "captured_at": args.date, "account_id": account,
-        "summary": nav, "balances": {"unrealized_pnl": total_upnl},
+        "summary": nav, "balances": balances,
         "positions": positions,
     }
     (out / snap_name).write_text(json.dumps(snapshot, ensure_ascii=False))
