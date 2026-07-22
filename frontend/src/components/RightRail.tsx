@@ -1,6 +1,7 @@
 import type { Distribution, Equity, LedgerRow, PremAccum } from "../types";
 import EquityCurve from "./EquityCurve";
 import Ledger from "./Ledger";
+import DailyBarChart from "./DailyBarChart";
 
 interface Props {
   premAccum: PremAccum;
@@ -25,13 +26,8 @@ export default function RightRail({ premAccum, distributions, equity, ledger }: 
             {premAccum.headlineLabel}
           </span>
         </div>
-        {premAccum.bars.length > 0 && (
-          <div style={{ marginTop: 10, display: "flex", gap: 2, height: 34, alignItems: "flex-end" }}>
-            {premAccum.bars.map((b, i) => (
-              <div key={i} style={{ flex: 1, borderRadius: "2px 2px 0 0", background: b.color, height: b.h }} />
-            ))}
-          </div>
-        )}
+        <div className="mono" style={{ marginTop: 10, fontSize: 9.5, color: "var(--dim)" }}>每日已实现</div>
+        <DailyBarChart daily={premAccum.daily} height={80} empty="多记录几天后开始绘制" />
         <div className="mono" style={{ marginTop: 8, fontSize: 10, color: "var(--mute)" }}>
           {premAccum.note}
         </div>

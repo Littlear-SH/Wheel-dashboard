@@ -7,7 +7,10 @@ function MiniChart({
   line,
   area,
   grid,
-  months,
+  yTop,
+  yBot,
+  xFirst,
+  xLast,
 }: {
   title: string;
   label: string;
@@ -15,7 +18,10 @@ function MiniChart({
   line: string;
   area?: string;
   grid: { y: number }[];
-  months: string[];
+  yTop?: string;
+  yBot?: string;
+  xFirst?: string;
+  xLast?: string;
 }) {
   return (
     <div>
@@ -23,23 +29,27 @@ function MiniChart({
         <span className="mono" style={{ fontSize: 10, color }}>■ {title}</span>
         <span className="mono" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text)" }}>{label}</span>
       </div>
-      <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style={{ width: "100%", height: 74, display: "block" }}>
-        <defs>
-          <linearGradient id={`fill-${title}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.18" />
-            <stop offset="1" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {grid.map((g, i) => (
-          <line key={i} x1="20" x2="980" y1={g.y} y2={g.y} stroke="#171e26" strokeWidth="1" />
-        ))}
-        {area && <path d={area} fill={`url(#fill-${title})`} stroke="none" />}
-        <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      </svg>
+      <div style={{ position: "relative" }}>
+        <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style={{ width: "100%", height: 74, display: "block" }}>
+          <defs>
+            <linearGradient id={`fill-${title}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity="0.18" />
+              <stop offset="1" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {grid.map((g, i) => (
+            <line key={i} x1="20" x2="980" y1={g.y} y2={g.y} stroke="#171e26" strokeWidth="1" />
+          ))}
+          {area && <path d={area} fill={`url(#fill-${title})`} stroke="none" />}
+          <polyline points={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {/* y-axis value labels */}
+        {yTop && <span className="mono" style={{ position: "absolute", top: 0, right: 2, fontSize: 8, color: "var(--dim)" }}>{yTop}</span>}
+        {yBot && <span className="mono" style={{ position: "absolute", bottom: 0, right: 2, fontSize: 8, color: "var(--dim)" }}>{yBot}</span>}
+      </div>
       <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 2px 0" }}>
-        {months.map((m, i) => (
-          <span key={i} className="mono" style={{ fontSize: 8, color: "var(--dim)" }}>{m}</span>
-        ))}
+        <span className="mono" style={{ fontSize: 8, color: "var(--dim)" }}>{xFirst}</span>
+        <span className="mono" style={{ fontSize: 8, color: "var(--dim)" }}>{xLast}</span>
       </div>
     </div>
   );
@@ -80,7 +90,10 @@ export default function EquityCurve({ equity }: { equity: Equity }) {
             line={equity.eqLine}
             area={equity.eqArea}
             grid={equity.grid}
-            months={equity.months}
+            yTop={equity.eqTop}
+            yBot={equity.eqBot}
+            xFirst={equity.xFirst}
+            xLast={equity.xLast}
           />
           <MiniChart
             title={equity.premName}
@@ -88,7 +101,10 @@ export default function EquityCurve({ equity }: { equity: Equity }) {
             color="#3fb950"
             line={equity.premLine}
             grid={equity.grid}
-            months={equity.months}
+            yTop={equity.premTop}
+            yBot={equity.premBot}
+            xFirst={equity.xFirst}
+            xLast={equity.xLast}
           />
         </div>
       )}

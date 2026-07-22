@@ -169,6 +169,12 @@ export interface Equity {
   premLabel: string;
   eqName: string;
   premName: string;
+  eqTop: string;
+  eqBot: string;
+  premTop: string;
+  premBot: string;
+  xFirst: string;
+  xLast: string;
 }
 
 export interface LedgerRow {
@@ -196,7 +202,7 @@ export interface ApiRow {
 export interface PremAccum {
   headline: string;
   headlineLabel: string;
-  bars: { h: string; color: string }[];
+  daily: DailyChart;
   note: string;
 }
 

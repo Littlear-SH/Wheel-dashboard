@@ -8,6 +8,7 @@ import type {
   Sweep,
 } from "../types";
 import { KpiStrip } from "./Strips";
+import DailyBarChart from "./DailyBarChart";
 
 const FILL_COLS = "52px 120px 44px 1fr 96px";
 
@@ -128,43 +129,10 @@ function CumulativePanel({ cum }: { cum: CumulativeCurve }) {
 }
 
 function DailyPanel({ daily }: { daily: DailyChart }) {
-  const H = 96;
   return (
     <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
       <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>每日已实现盈亏</span>
-      {daily.bars.length > 0 ? (
-        <div style={{ marginTop: 12, display: "flex", gap: 10 }}>
-          {/* y-axis labels */}
-          <div className="mono" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", fontSize: 8.5, color: "var(--dim)", height: H, textAlign: "right", minWidth: 40 }}>
-            <span style={{ color: "var(--green)" }}>{daily.top}</span>
-            <span>$0</span>
-            <span style={{ color: "var(--red)" }}>{daily.bottom}</span>
-          </div>
-          {/* bars around the zero baseline */}
-          <div style={{ position: "relative", flex: 1, height: H }}>
-            <div style={{ position: "absolute", left: 0, right: 0, top: daily.baseline * H, borderTop: "1px dashed var(--line)" }} />
-            <div style={{ position: "absolute", inset: 0, display: "flex", gap: 2, alignItems: "stretch" }}>
-              {daily.bars.map((b, i) => (
-                <div key={i} title={`${b.date} ${b.text}`} style={{ flex: 1, position: "relative" }}>
-                  <div
-                    style={{
-                      position: "absolute",
-                      left: 0,
-                      right: 0,
-                      top: b.up ? `${daily.baseline * H - b.hFrac * H}px` : `${daily.baseline * H}px`,
-                      height: `${Math.max(b.hFrac * H, 1)}px`,
-                      background: b.color,
-                      borderRadius: b.up ? "2px 2px 0 0" : "0 0 2px 2px",
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="mono" style={{ marginTop: 12, fontSize: 10.5, color: "var(--mute)" }}>暂无平仓记录</div>
-      )}
+      <DailyBarChart daily={daily} />
     </div>
   );
 }

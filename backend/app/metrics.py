@@ -377,11 +377,13 @@ def _equity(series: list[tuple[str, float, float]], eq_name: str, prem_name: str
     pr_vals = [s[2] for s in series]
     n = len(series)
     base = {"grid": [{"y": 40}, {"y": 100}, {"y": 160}],
-            "months": labels, "eqName": eq_name, "premName": prem_name}
+            "months": labels, "eqName": eq_name, "premName": prem_name,
+            "xFirst": labels[0] if labels else "", "xLast": labels[-1] if labels else ""}
     if n < 2:
         return {**base, "eqLine": "", "premLine": "", "eqArea": "",
                 "eqLabel": _fmt_usd(eq_vals[-1] if eq_vals else nlv_fallback),
-                "premLabel": _signed(pr_vals[-1]) if pr_vals else "—"}
+                "premLabel": _signed(pr_vals[-1]) if pr_vals else "—",
+                "eqTop": "", "eqBot": "", "premTop": "", "premBot": ""}
 
     eq_lo, eq_hi = _autoscale(eq_vals)
     pr_lo, pr_hi = _autoscale(pr_vals)
@@ -401,6 +403,9 @@ def _equity(series: list[tuple[str, float, float]], eq_name: str, prem_name: str
         "eqArea": "M20,180 L" + " L".join(eq_pts) + " L980,180 Z",
         "eqLabel": _fmt_usd(eq_vals[-1]),
         "premLabel": _signed(pr_vals[-1]),
+        # y-axis bounds (the actual data range, not the padded scale)
+        "eqTop": _fmt_usd(max(eq_vals)), "eqBot": _fmt_usd(min(eq_vals)),
+        "premTop": _signed(max(pr_vals)), "premBot": _signed(min(pr_vals)),
     }
 
 
@@ -466,19 +471,22 @@ def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
     return items
 
 
-def _bars_from_values(vals: list[float]) -> list[dict[str, str]]:
-    """Turn a list of daily realized-premium values into sparkline bars."""
-    vals = vals[-7:]
-    if not vals:
-        return []
-    lo, hi = min(vals + [0.0]), max(vals + [0.0])
+def _daily_chart(day_rows: list[tuple[str, float]], keep: int = 14) -> dict[str, Any]:
+    """Daily realized values as a zero-baseline chart: green up / red down,
+    with y-axis value labels (same shape the Intraday deck's chart uses)."""
+    day_rows = list(day_rows)[-keep:]
+    if not day_rows:
+        return {"bars": [], "baseline": 0.5, "top": "$0", "bottom": "$0"}
+    vals = [v for _, v in day_rows]
+    hi = max(vals + [0.0])
+    lo = min(vals + [0.0])
     rng = (hi - lo) or 1.0
-    bars = []
-    for i, v in enumerate(vals):
-        frac = i / max(len(vals) - 1, 1)
-        color = GREEN if frac >= 0.7 else ("#2a5a3a" if frac >= 0.45 else "#1c3a26")
-        bars.append({"h": f"{max((v - lo) / rng * 100, 8):.0f}%", "color": color})
-    return bars
+    bars = [{
+        "date": d[5:], "text": _signed(v),
+        "hFrac": abs(v) / rng, "up": v >= 0,
+        "color": GREEN if v >= 0 else RED,
+    } for d, v in day_rows]
+    return {"bars": bars, "baseline": hi / rng, "top": _signed(hi), "bottom": _signed(lo)}
 
 
 API_ROWS = [
@@ -562,10 +570,10 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     # ---- time-series: equity + premium trend ----
     # premium currently at work on open short legs (mark-to-market, unrealized).
     prem_open = sum(p.entry - p.mark for p in pf.positions)
+    prem_daily = _daily_chart([])  # per-day realized bars (zero-baseline chart)
     if pf.equity_history:  # demo carries its own monthly history
         series = [(h[0], h[1], h[2]) for h in pf.equity_history]
         eq_name, prem_name = "账户权益", "累计权利金"
-        prem_bars = _prem_bars(series)
         prem_head_label = "YTD"
         prem_head = _fmt_usd(b.premium_ytd)
         prem_note = f"本月 {_signed(b.premium_month)} · 目标 {_fmt_usd(pf.premium_target)}"
@@ -582,13 +590,12 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         eq_name = "账户权益"
         if pf.has_trades:  # real realized premium from the trade blotter
             prem_name = "累计已实现权利金"
-            prem_bars = _bars_from_values([v for _, v in pf.realized_bars])
+            prem_daily = _daily_chart(pf.realized_bars)
             prem_head_label = f"已实现 · {pf.realized_period}"
             prem_head = _signed(pf.realized_window)
             prem_note = f"本月 {_signed(pf.realized_month)} · 平仓落袋累计"
         else:
             prem_name = "期权权利金(在场浮动)"
-            prem_bars = _prem_bars(series)
             prem_head_label = "期权权利金 · 在场浮动"
             prem_head = _signed(prem_open)
             prem_note = (f"较上次快照 {_signed(series[-1][2] - series[-2][2])}"
@@ -702,7 +709,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "premAccum": {
             "headline": prem_head,
             "headlineLabel": prem_head_label,
-            "bars": prem_bars,
+            "daily": prem_daily,
             "note": prem_note,
         },
         "distributions": _distributions(pf),
