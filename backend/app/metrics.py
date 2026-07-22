@@ -448,6 +448,29 @@ def _premium_kpi(pf: Portfolio, b: Any) -> dict[str, Any]:
             "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
 
 
+def _wcea(pf: Portfolio) -> dict[str, Any]:
+    """Worst-case Equity Allocation — leverage gauge.
+
+    If EVERY short put were assigned, total long exposure = current shares +
+    LEAP market value + put assignment principal (strike×100×contracts). As a
+    % of NLV: ≤100% means equity fully covers the worst case (no leverage);
+    above 100% the worst case needs margin — the excess is the leverage."""
+    nlv = pf.balances.portfolio_value or 1
+    put_principal = sum(p.collateral for p in pf.positions if p.kind == "PUT")
+    stock_mv = sum(h.shares * h.last for h in pf.lots)
+    leap_mv = sum(l.now for l in pf.leaps)
+    pct = (put_principal + stock_mv + leap_mv) / nlv * 100
+    if pct <= 100:
+        status, color = "无杠杆", GREEN
+    elif pct <= 130:
+        status, color = "温和杠杆", GOLD
+    else:
+        status, color = "高杠杆", RED
+    return {"label": "最坏情况权益占用", "value": f"{pct:.0f}%",
+            "target": "全PUT接货+持仓 ÷ 净值 · ≤100% 无杠杆",
+            "status": status, "color": color}
+
+
 def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
     """Portfolio-health gauges with target bands (as hints, not hard rules)."""
     nlv = b.portfolio_value
@@ -702,7 +725,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
-        "health": _health(b, net_theta),
+        "health": [_wcea(pf)] + _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),
         "stratCounts": strat_counts,
