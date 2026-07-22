@@ -54,20 +54,28 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     syms = settings.intraday_symbols
     trades = [t for t in pf.trades if (t.get("symbol") or "").upper() in syms]
 
-    # realized closes only (an opening fill realizes no P&L), ordered by time
-    closes = sorted((t for t in trades if float(t.get("realized_pnl") or 0) != 0),
-                    key=lambda t: t.get("trade_time") or "")
-    rps = [float(t.get("realized_pnl") or 0) for t in closes]
+    # Group fills into ROUNDS (a credit spread's two legs close together as one
+    # round) so every stat is per round-trip, not per single leg — otherwise a
+    # spread's short leg (+2,102) and long leg (-1,418) look like a huge win and
+    # loss when the round only netted +684.
+    all_fills = sorted(trades, key=lambda t: t.get("trade_time") or "")
+    close_rounds: list[tuple[str, str, float]] = []  # (date, symbol, net realized)
+    for g in _group_fills(all_fills):
+        realized = sum(float(t.get("realized_pnl") or 0) for t in g)
+        is_close = (any((t.get("open_close") or "").upper().startswith("C") for t in g)
+                    or realized != 0)
+        if is_close:
+            close_rounds.append((_date(g[0].get("trade_time", "")),
+                                 g[0].get("symbol", "?"), realized))
 
+    rps = [r for _, _, r in close_rounds]
     week_start = today - dt.timedelta(days=today.weekday())
     r_today = r_week = r_month = 0.0
     n_month = 0
     by_sym: dict[str, dict[str, float]] = defaultdict(lambda: {"pnl": 0.0, "n": 0})
     by_day: dict[str, float] = defaultdict(float)
 
-    for t, rp in zip(closes, rps):
-        d = _date(t.get("trade_time", ""))
-        sym = t.get("symbol", "?")
+    for d, sym, rp in close_rounds:
         by_sym[sym]["pnl"] += rp
         by_sym[sym]["n"] += 1
         by_day[d] += rp
@@ -123,21 +131,21 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
          "subColor": MUTE, "color": _pnl_color(r_today), "bg": "#0b0f14"},
         {"label": "本周已实现", "value": _signed(r_week), "sub": f"自 {week_start.month}/{week_start.day}",
          "subColor": MUTE, "color": _pnl_color(r_week), "bg": "#0b0f14"},
-        {"label": "本月已实现", "value": _signed(r_month), "sub": f"{today.year}/{today.month:02d} · {n_month} 笔",
+        {"label": "本月已实现", "value": _signed(r_month), "sub": f"{today.year}/{today.month:02d} · {n_month} 回合",
          "subColor": MUTE, "color": _pnl_color(r_month), "bg": "#0b0f14"},
-        {"label": "累计已实现", "value": _signed(sum(rps)), "sub": f"{n} 笔 · {n_days} 个交易日",
+        {"label": "累计已实现", "value": _signed(sum(rps)), "sub": f"{n} 回合 · {n_days} 个交易日",
          "subColor": MUTE, "color": _pnl_color(sum(rps)), "bg": "#0b0f14"},
     ]
 
     stats = [
-        _stat("按笔胜率", f"{wr_trade:.0f}%", f"{len(wins)}/{n} 笔盈利",
+        _stat("按回合胜率", f"{wr_trade:.0f}%", f"{len(wins)}/{n} 回合盈利",
               GREEN if wr_trade >= 50 else GOLD),
         _stat("按日胜率", f"{wr_day:.0f}%", f"{win_days}/{n_days} 天盈利",
               GREEN if wr_day >= 50 else GOLD),
-        _stat("平均每笔", _signed(avg_trade), "每笔平仓盈亏", _pnl_color(avg_trade)),
+        _stat("平均每回合", _signed(avg_trade), "每个回合净盈亏", _pnl_color(avg_trade)),
         _stat("平均每日", _signed(avg_day), "每个交易日盈亏", _pnl_color(avg_day)),
-        _stat("单笔最大盈利", _signed(max_win), "最佳一笔", GREEN),
-        _stat("单笔最大亏损", _signed(max_loss), "最差一笔", RED),
+        _stat("最大盈利(回合)", _signed(max_win), "最佳一个回合净额", GREEN),
+        _stat("最大亏损(回合)", _signed(max_loss), "最差一个回合净额", RED),
         _stat("盈亏比", _ratio(wl_ratio), f"盈利因子 {_ratio(profit_factor)}",
               GREEN if wl_ratio >= 1 else GOLD),
         _stat("最大回撤", _signed(-max_dd), f"最差单日 {_signed(worst_day)}", RED),
@@ -183,6 +191,26 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     }
 
 
+def _group_fills(fills: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Group fills that belong to ONE action into a round: same symbol, same
+    execution instant, same open/close direction. Spreads are usually legged as
+    separate orders (no shared order id) but their legs fill at the same moment,
+    so time+symbol pairs them; it also folds stock partial fills. Falls back to
+    a per-fill key when a timestamp is missing. Preserves first-seen order."""
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    order: list[str] = []
+    for i, t in enumerate(fills):
+        rp = float(t.get("realized_pnl") or 0)
+        oc = (t.get("open_close") or "").upper()
+        is_close = oc.startswith("C") if oc else (rp != 0)
+        tm = t.get("trade_time") or ""
+        key = f"{t.get('symbol')}|{tm}|{'C' if is_close else 'O'}" if tm else f"t:{t.get('trade_id') or i}"
+        if key not in groups:
+            order.append(key)
+        groups[key].append(t)
+    return [groups[k] for k in order]
+
+
 def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Group executions by day, then pair the legs of one combo/spread order
     into a single row (a 2-leg credit spread shows as one entry), so review
@@ -194,28 +222,11 @@ def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
     days: list[dict[str, Any]] = []
     for d in sorted(by_day, reverse=True)[:60]:
         fills = sorted(by_day[d], key=lambda t: t.get("trade_time") or "")
-        # Group legs that belong to one action: same symbol, same execution
-        # instant, same open/close direction. Spreads are usually legged as
-        # SEPARATE orders (no shared order id), but the legs fill at the same
-        # moment — so time+symbol pairs them, and it also folds stock partial
-        # fills. Fall back to a per-fill key only when there's no timestamp.
-        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        order: list[str] = []
-        for i, t in enumerate(fills):
-            rp = float(t.get("realized_pnl") or 0)
-            oc = (t.get("open_close") or "").upper()
-            is_close = oc.startswith("C") if oc else (rp != 0)
-            tm = t.get("trade_time") or ""
-            key = f"{t.get('symbol')}|{tm}|{'C' if is_close else 'O'}" if tm else f"t:{t.get('trade_id') or i}"
-            if key not in groups:
-                order.append(key)
-            groups[key].append(t)
-
         legs = []
         day_realized = 0.0
         n_close = wins = n_round = 0
-        for key in order:
-            g = sorted(groups[key], key=lambda t: float(t.get("strike") or 0))
+        for grp in _group_fills(fills):
+            g = sorted(grp, key=lambda t: float(t.get("strike") or 0))
             realized = sum(float(t.get("realized_pnl") or 0) for t in g)
             net = sum(float(t.get("net_amount") or 0) for t in g)
             any_close_flag = any((t.get("open_close") or "").upper().startswith("C") for t in g)
