@@ -479,23 +479,6 @@ def _wcea(pf: Portfolio) -> dict[str, Any]:
             "status": status, "color": color}
 
 
-def _bp_usage(b: Any) -> dict[str, Any]:
-    """BP 使用率 = 初始保证金 ÷ 净值. Warn above 50%."""
-    nlv = b.portfolio_value or 0
-    if not b.initial_margin or not nlv:
-        return {"label": "BP 使用率", "value": "—", "target": "初始保证金 ÷ 净值 · ≤50%",
-                "status": "待接入保证金", "color": MUTE}
-    pct = b.initial_margin / nlv * 100
-    if pct <= 40:
-        status, color = "稳健", GREEN
-    elif pct <= 50:
-        status, color = "接近上限", GOLD
-    else:
-        status, color = "超阈值", RED
-    return {"label": "BP 使用率", "value": f"{pct:.0f}%",
-            "target": "初始保证金 ÷ 净值 · ≤50%", "status": status, "color": color}
-
-
 def _cash_coverage(pf: Portfolio) -> dict[str, Any]:
     """现金覆盖率 = (现金 + BOXX) ÷ 全部卖PUT接货本金 — can you take assignment?"""
     b = pf.balances
@@ -788,7 +771,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
-        "health": [_wcea(pf), _bp_usage(b), _cash_coverage(pf), _concentration(pf)]
+        "health": [_wcea(pf), _cash_coverage(pf), _concentration(pf)]
                   + _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),
