@@ -537,15 +537,18 @@ def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
     if bars:
         dists.append({"title": "现金担保占用 · 卖PUT", "bars": bars})
 
-    # 2) 持仓分布 · 按标的 — what you actually HOLD long: shares + LEAP market value.
+    # 2) 持仓分布 — what you actually hold: shares + LEAP market value + cash(含BOXX)
     hold: dict[str, float] = {}
     for h in pf.lots:
         hold[h.ticker] = hold.get(h.ticker, 0.0) + h.shares * h.last
     for l in pf.leaps:
         hold[l.ticker] = hold.get(l.ticker, 0.0) + l.now
+    cash = pf.balances.cash + pf.balances.boxx
+    if cash > 0:
+        hold["现金+BOXX"] = cash
     bars = _top_bars(list(hold.items()))
     if bars:
-        dists.append({"title": "持仓分布 · 正股 + LEAP", "bars": bars})
+        dists.append({"title": "持仓分布 · 正股 + LEAP + 现金", "bars": bars})
 
     return dists
 
