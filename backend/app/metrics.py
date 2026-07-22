@@ -513,14 +513,10 @@ def _bars(pairs: list[tuple[str, float]]) -> list[dict[str, Any]]:
     return out
 
 
-def _top_bars(pairs: list[tuple[str, float]], n: int = 6) -> list[dict[str, Any]]:
-    """Top-n underlyings by value + 其他, as distribution bars."""
+def _top_bars(pairs: list[tuple[str, float]]) -> list[dict[str, Any]]:
+    """All underlyings by value (descending), as distribution bars."""
     ranked = sorted(((s, v) for s, v in pairs if v > 0), key=lambda kv: kv[1], reverse=True)
-    top = ranked[:n]
-    rest = sum(v for _, v in ranked[n:])
-    if rest > 0:
-        top.append(("其他", rest))
-    return _bars(top) if top else []
+    return _bars(ranked) if ranked else []
 
 
 def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
