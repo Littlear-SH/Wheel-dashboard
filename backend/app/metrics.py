@@ -513,31 +513,39 @@ def _bars(pairs: list[tuple[str, float]]) -> list[dict[str, Any]]:
     return out
 
 
-def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
-    """Small position-distribution charts for the right rail."""
-    dists: list[dict[str, Any]] = []
-
-    # 1) by strategy — capital at work
-    wheel_collat = sum(p.collateral for p in pf.positions if p.strategy == "Wheel")
-    pmcc_collat = sum(p.collateral for p in pf.positions if p.strategy == "PMCC")
-    leap_mv = sum(l.now for l in pf.leaps)
-    strat_pairs = [(k, v) for k, v in
-                   [("Wheel 现金担保", wheel_collat), ("PMCC 短腿", pmcc_collat),
-                    ("LEAP 多头", leap_mv)] if v > 0]
-    if strat_pairs:
-        dists.append({"title": "策略分布", "bars": _bars(strat_pairs)})
-
-    # 2) by underlying — collateral exposure, top 6 + 其他
-    by_t: dict[str, float] = {}
-    for p in pf.positions:
-        by_t[p.ticker] = by_t.get(p.ticker, 0.0) + p.collateral
-    ranked = sorted(by_t.items(), key=lambda kv: kv[1], reverse=True)
-    top = ranked[:6]
-    rest = sum(v for _, v in ranked[6:])
+def _top_bars(pairs: list[tuple[str, float]], n: int = 6) -> list[dict[str, Any]]:
+    """Top-n underlyings by value + 其他, as distribution bars."""
+    ranked = sorted(((s, v) for s, v in pairs if v > 0), key=lambda kv: kv[1], reverse=True)
+    top = ranked[:n]
+    rest = sum(v for _, v in ranked[n:])
     if rest > 0:
         top.append(("其他", rest))
-    if top:
-        dists.append({"title": "标的担保占用 Top", "bars": _bars(top)})
+    return _bars(top) if top else []
+
+
+def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
+    """Right-rail charts — collateral usage and holdings kept as SEPARATE views."""
+    dists: list[dict[str, Any]] = []
+
+    # 1) 担保占用 · 按标的 — cash-secured PUT principal only (真正锁定的担保).
+    #    Covered calls are backed by owned shares, not cash, so they don't appear.
+    csp: dict[str, float] = {}
+    for p in pf.positions:
+        if p.kind == "PUT":
+            csp[p.ticker] = csp.get(p.ticker, 0.0) + p.collateral
+    bars = _top_bars(list(csp.items()))
+    if bars:
+        dists.append({"title": "现金担保占用 · 卖PUT", "bars": bars})
+
+    # 2) 持仓分布 · 按标的 — what you actually HOLD long: shares + LEAP market value.
+    hold: dict[str, float] = {}
+    for h in pf.lots:
+        hold[h.ticker] = hold.get(h.ticker, 0.0) + h.shares * h.last
+    for l in pf.leaps:
+        hold[l.ticker] = hold.get(l.ticker, 0.0) + l.now
+    bars = _top_bars(list(hold.items()))
+    if bars:
+        dists.append({"title": "持仓分布 · 正股 + LEAP", "bars": bars})
 
     return dists
 
@@ -599,7 +607,9 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     leap_mv = sum(l.now for l in pf.leaps)
     covered_n = sum(1 for l in pf.leaps if l.covered)
     total_leaps = len(pf.leaps)
-    wheel_collat = sum(p.collateral for p in pf.positions if p.strategy == "Wheel")
+    # 接货本金 = cash-secured PUT principal only. Covered calls are backed by
+    # owned shares, not cash, so they don't add to the assignment principal.
+    wheel_collat = sum(p.collateral for p in pf.positions if p.kind == "PUT")
     # each strategy's capital as a % of net liquidation value (consistent basis;
     # Wheel uses full cash-secured principal, so it can exceed 100%).
     nlv = b.portfolio_value or 1
