@@ -471,11 +471,13 @@ def _wcea(pf: Portfolio) -> dict[str, Any]:
     if pct <= 100:
         status, color = "无杠杆", GREEN
     elif pct <= 130:
-        status, color = "温和杠杆", GOLD
+        status, color = "温和杠杆", TEAL
+    elif pct <= 150:
+        status, color = "偏高 · 提醒", GOLD
     else:
-        status, color = "高杠杆", RED
+        status, color = "过高 · 警报", RED
     return {"label": "最坏情况权益占用", "value": f"{pct:.0f}%",
-            "target": "全PUT接货+持仓 ÷ 净值 · ≤100% 无杠杆",
+            "target": "全PUT接货+持仓 ÷ 净值 · >130% 提醒 · >150% 警报",
             "status": status, "color": color}
 
 
