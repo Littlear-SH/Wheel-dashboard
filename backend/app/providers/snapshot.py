@@ -80,7 +80,9 @@ class SnapshotProvider(PortfolioProvider):
         raw = json.loads(self.trades_path.read_text())
         pf.trades = raw.get("trades", [])  # full blotter for the Intraday deck
         # wheel realized/ledger excludes intraday/hedge instruments (SPX/SPY/QQQ)
-        t = parse_trades(raw, today=today, exclude_symbols=settings.intraday_symbols)
+        # and (optionally) only counts realized premium from a start date on.
+        t = parse_trades(raw, today=today, exclude_symbols=settings.intraday_symbols,
+                         since=settings.realized_since)
 
         pf.has_trades = True
         pf.ledger = t["ledger"]

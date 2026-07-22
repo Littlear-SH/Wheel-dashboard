@@ -79,6 +79,10 @@ class Settings:
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))
 
+    # Only count realized premium (权利金累计 / 流水 / 曲线) from this date on
+    # (YYYY-MM-DD). Useful for a clean start when the blotter goes back further.
+    realized_since: str = os.getenv("WHEELDECK_REALIZED_SINCE", "")
+
     # Symbols traded intraday / as hedges (index + broad ETFs). These are kept
     # OUT of the Wheel deck (they're not wheel positions) and shown on the
     # separate Intraday deck instead. Override with a comma list.

@@ -30,9 +30,11 @@ def _date(trade_time: str) -> str:
 
 
 def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None,
-                 exclude_symbols: Optional[frozenset] = None) -> dict[str, Any]:
+                 exclude_symbols: Optional[frozenset] = None,
+                 since: Optional[str] = None) -> dict[str, Any]:
     today = today or dt.date.today()
     exclude_symbols = exclude_symbols or frozenset()
+    since = since or ""  # "YYYY-MM-DD" — count realized only on/after this date
     trades = [t for t in raw.get("trades", [])
               if (t.get("symbol") or "").upper() not in exclude_symbols]
     period = {"DAYS_30": "近 30 天", "DAYS_90": "近 90 天", "DAYS_60": "近 60 天",
@@ -57,15 +59,19 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None,
             continue
         d = _date(t.get("trade_time", ""))
         sym = t.get("symbol", "?")
+        # 收租 (cost-basis) is lifetime — always counted, regardless of `since`.
+        by_symbol[sym] += rp
+        if (t.get("right") or "").upper() == "CALL":
+            calls_by_symbol[sym] += rp
+        # The 权利金累计 / 流水 / 曲线 only count on/after the start date.
+        if since and d < since:
+            continue
         a = agg[sym]
         a["pnl"] += rp
         a["legs"] += 1
         if d > a["last"]:
             a["last"] = d
         by_day[d] += rp
-        by_symbol[sym] += rp
-        if (t.get("right") or "").upper() == "CALL":
-            calls_by_symbol[sym] += rp
         realized_window += rp
         try:
             td = dt.date.fromisoformat(d)
@@ -73,6 +79,10 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None,
                 realized_month += rp
         except ValueError:
             pass
+
+    if since and by_day:  # label the window by its actual filtered date range
+        lo, hi = min(by_day), max(by_day)
+        period = f"{lo[5:]}~{hi[5:]}" if lo != hi else lo[5:]
 
     # one row per name, biggest premium first
     rows = sorted(agg.items(), key=lambda kv: kv[1]["pnl"], reverse=True)[:_LEDGER_MAX]
