@@ -456,17 +456,17 @@ def _health(b: Any, net_theta: Optional[float]) -> list[dict[str, Any]]:
     # daily theta ÷ NLV — target 0.05–0.10%/day
     if net_theta is not None and nlv:
         tp = net_theta / nlv * 100
-        if tp < 0.05:
+        if tp < 0.10:
             status, color = "偏低", TEAL
-        elif tp <= 0.10:
+        elif tp <= 0.20:
             status, color = "合理", GREEN
         else:
             status, color = "偏高", GOLD
         items.append({"label": "每日 Theta / 净值", "value": f"{tp:.2f}%/日",
-                      "target": "目标 0.05–0.10%", "status": status, "color": color})
+                      "target": "目标 0.10–0.20%", "status": status, "color": color})
     else:
         items.append({"label": "每日 Theta / 净值", "value": "—",
-                      "target": "目标 0.05–0.10%", "status": "待接入 Greeks", "color": MUTE})
+                      "target": "目标 0.10–0.20%", "status": "待接入 Greeks", "color": MUTE})
 
     return items
 
