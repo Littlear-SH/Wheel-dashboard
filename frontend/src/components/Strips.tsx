@@ -14,33 +14,37 @@ export function HealthStrip({ items }: { items: HealthItem[] }) {
       {items.map((h) => (
         <div
           key={h.label}
+          title={h.target}
           style={{
-            padding: "10px 18px",
+            padding: "11px 18px",
             background: "var(--panel)",
             display: "flex",
-            alignItems: "center",
-            gap: 10,
-            flexWrap: "wrap",
+            flexDirection: "column",
+            gap: 7,
+            cursor: "help",
           }}
         >
-          <span
-            className="mono"
-            style={{ fontSize: 9, color: "var(--mute)", letterSpacing: ".06em", textTransform: "uppercase" }}
-          >
-            {h.label}
-          </span>
-          <span className="mono" style={{ fontSize: 15, fontWeight: 600, color: h.color }}>{h.value}</span>
-          <span className="mono" style={{ fontSize: 9.5, color: "var(--dim)" }}>{h.target}</span>
+          {/* line 1: label + value */}
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+            <span
+              className="mono"
+              style={{ fontSize: 9.5, color: "var(--sub)", letterSpacing: ".05em", textTransform: "uppercase" }}
+            >
+              {h.label}
+            </span>
+            <span className="mono" style={{ fontSize: 16, fontWeight: 600, color: h.color }}>{h.value}</span>
+          </div>
+          {/* line 2: status */}
           <span
             className="mono"
             style={{
               fontSize: 9,
               fontWeight: 600,
-              padding: "2px 7px",
+              padding: "2px 8px",
               borderRadius: 5,
               color: h.color,
               border: `1px solid ${h.color}`,
-              opacity: 0.9,
+              alignSelf: "flex-start",
             }}
           >
             {h.status}
