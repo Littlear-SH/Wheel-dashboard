@@ -448,6 +448,52 @@ def _premium_kpi(pf: Portfolio, b: Any) -> dict[str, Any]:
             "subColor": MUTE, "color": MUTE, "bg": "#0b0f14"}
 
 
+def _weekday_gap(as_of: str, today: dt.date) -> int:
+    """Trading (weekday) days from as_of (exclusive) to today (inclusive)."""
+    try:
+        d = dt.date.fromisoformat(as_of)
+    except (ValueError, TypeError):
+        return 0
+    gap, cur = 0, d
+    while cur < today:
+        cur += dt.timedelta(days=1)
+        if cur.weekday() < 5:  # Mon–Fri
+            gap += 1
+    return gap
+
+
+def staleness_warning(as_of: str, label: str = "数据") -> Optional[str]:
+    """Warn when the snapshot's settled date is >1 trading day behind today —
+    i.e. a refresh likely didn't run or Flex didn't update (weekends handled)."""
+    gap = _weekday_gap(as_of, dt.date.today())
+    if gap > 1:
+        return (f"{label}可能陈旧:最新结算日 {as_of},已落后 {gap} 个交易日 "
+                f"—— 检查 ./refresh.sh 是否运行、Flex 是否更新")
+    return None
+
+
+def _assignment_risk(pf: Portfolio) -> dict[str, Any]:
+    """接货预警 — short puts whose |Δ| ≥ 0.45 are near/into the money and at real
+    risk of assignment. Value = count, status = total assignment principal."""
+    puts = [p for p in pf.positions if p.kind == "PUT"]
+    have_delta = [p for p in puts if p.delta is not None]
+    if not have_delta:
+        return {"label": "接货预警", "value": "—", "status": "待接入 Δ", "color": MUTE,
+                "target": "卖PUT |Δ|≥0.45 视为逼近接货 · 数值=张数,状态=接货本金"}
+    at_risk = [p for p in have_delta if p.delta >= 0.45]
+    n = sum(p.contracts for p in at_risk)
+    principal = sum(p.collateral for p in at_risk)
+    nlv = pf.balances.portfolio_value or 1
+    if n == 0:
+        status, color = "无逼近", GREEN
+    elif principal <= nlv * 0.3:
+        status, color = f"本金 {_fmt_usd(principal)}", GOLD
+    else:
+        status, color = f"本金 {_fmt_usd(principal)}", RED
+    return {"label": "接货预警", "value": f"{n} 张逼近", "status": status, "color": color,
+            "target": "卖PUT |Δ|≥0.45 逼近接货 · 数值=张数,状态=接货本金"}
+
+
 def _underlying_capital(pf: Portfolio) -> dict[str, float]:
     """Worst-case capital committed per underlying = cash-secured put principal
     (if assigned) + held shares + LEAP market value."""
@@ -769,11 +815,12 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
             "earlyFloorPct": round(EARLY_FLOOR * 100),
             "greeksAvailable": pf.greeks_available,
             "asOf": pf.captured_at,
+            "warning": staleness_warning(pf.captured_at) if pf.source == "ibkr" else None,
         },
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
-        "health": [_wcea(pf), _cash_coverage(pf), _concentration(pf)]
+        "health": [_wcea(pf), _assignment_risk(pf), _cash_coverage(pf), _concentration(pf)]
                   + _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),

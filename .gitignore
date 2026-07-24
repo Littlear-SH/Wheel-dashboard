@@ -32,3 +32,6 @@ backend/data/sweeps.jsonl
 backend/data/intraday_snapshot.json
 backend/data/intraday_trades.json
 backend/data/intraday_flex_last.xml
+
+# refresh cron log
+refresh.log
