@@ -108,6 +108,41 @@ _BETA = {
 SPX_LEVEL = 6100.0  # approx SPX index level for beta-weighting to index units
 
 
+def stress_test(pf: Portfolio, market: dict[str, dict[str, float]],
+                moves: tuple[float, ...] = (-0.05, -0.10, -0.20)) -> list[tuple[float, float]]:
+    """Estimated portfolio P&L for each SPX down-move. Each underlying moves
+    beta×move; options are RE-PRICED with Black-Scholes at the new spot (so the
+    short-put gamma losses that accelerate in a selloff are captured), stock
+    moves linearly. IV held constant (a real selloff, with vol expansion, is
+    worse). Returns [(move, pnl_dollars), ...]."""
+    out: list[tuple[float, float]] = []
+    for m in moves:
+        pnl = 0.0
+        for h in pf.lots:                                   # shares: linear
+            md = market.get(h.ticker)
+            if md:
+                pnl += h.shares * md["spot"] * _BETA.get(h.ticker, 1.3) * m
+        for p in pf.positions:                              # short options
+            md = market.get(p.ticker)
+            if not md or p.dte_left is None:
+                continue
+            ns = md["spot"] * (1 + _BETA.get(p.ticker, 1.3) * m)
+            is_call = p.kind == "CALL"
+            old = bs_price(md["spot"], p.strike, p.dte_left, md["iv"], is_call)
+            new = bs_price(ns, p.strike, p.dte_left, md["iv"], is_call)
+            pnl += -(new - old) * 100 * p.contracts          # short → value up = loss
+        for l in pf.leaps:                                  # long LEAP calls
+            md = market.get(l.ticker)
+            if not md:
+                continue
+            ns = md["spot"] * (1 + _BETA.get(l.ticker, 1.3) * m)
+            old = bs_price(md["spot"], l.strike, l.dte, md["iv"], True)
+            new = bs_price(ns, l.strike, l.dte, md["iv"], True)
+            pnl += (new - old) * 100 * l.contracts
+        out.append((m, pnl))
+    return out
+
+
 def portfolio_greeks(pf: Portfolio, market: dict[str, dict[str, float]]) -> dict[str, Any]:
     """Aggregate portfolio greeks from per-underlying market data
     (market[sym] = {"spot": .., "iv": ..}). Returns tiles + coverage."""

@@ -1,4 +1,4 @@
-import type { Distribution, Equity, LedgerRow, PremAccum } from "../types";
+import type { Distribution, Equity, LedgerRow, PremAccum, Stress } from "../types";
 import EquityCurve from "./EquityCurve";
 import Ledger from "./Ledger";
 import DailyBarChart from "./DailyBarChart";
@@ -8,9 +8,40 @@ interface Props {
   distributions: Distribution[];
   equity: Equity;
   ledger: LedgerRow[];
+  stress: Stress;
 }
 
-export default function RightRail({ premAccum, distributions, equity, ledger }: Props) {
+function StressPanel({ stress }: { stress: Stress }) {
+  return (
+    <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
+      <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+        下跌情景压力测试
+      </span>
+      {stress.available ? (
+        <>
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            {stress.rows.map((r) => (
+              <div key={r.label} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                <span className="mono" style={{ fontSize: 11, color: "var(--sub)" }}>{r.label}</span>
+                <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                  <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: r.color }}>{r.pnl}</span>
+                  <span className="mono" style={{ fontSize: 10, color: r.color, minWidth: 46, textAlign: "right" }}>{r.pct}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mono" style={{ marginTop: 10, fontSize: 8.5, color: "var(--dim)", lineHeight: 1.6 }}>
+            {stress.note}
+          </div>
+        </>
+      ) : (
+        <div className="mono" style={{ marginTop: 10, fontSize: 10.5, color: "var(--mute)" }}>{stress.note}</div>
+      )}
+    </div>
+  );
+}
+
+export default function RightRail({ premAccum, distributions, equity, ledger, stress }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* premium accumulation */}
@@ -35,6 +66,9 @@ export default function RightRail({ premAccum, distributions, equity, ledger }: 
 
       {/* equity curves (net value + premium) — under 权利金累计 */}
       <EquityCurve equity={equity} />
+
+      {/* downside scenario stress test */}
+      <StressPanel stress={stress} />
 
       {/* position distribution charts */}
       {distributions.map((d) => (

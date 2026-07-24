@@ -52,6 +52,15 @@ button {
   padding: 28px 20px 60px;
 }
 
+@media (max-width: 640px) {
+  .page {
+    padding: 10px 8px 40px;
+  }
+  .deck {
+    border-radius: 8px;
+  }
+}
+
 .deck {
   background: var(--panel);
   border: 1px solid var(--border);

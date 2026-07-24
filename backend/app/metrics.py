@@ -757,11 +757,21 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     # attached; the demo's illustrative values for the mock; else a "待接入"
     # placeholder rather than faking it.
     net_theta: Optional[float] = None
+    stress = {"available": False, "rows": [], "note": "待接入行情后估算"}
     if pf.market:
-        from .greeks import portfolio_greeks
+        from .greeks import portfolio_greeks, stress_test
         gres = portfolio_greeks(pf, pf.market)
         greeks = gres["tiles"]
         net_theta = gres.get("net_theta")
+        nlv_s = b.portfolio_value or 1
+        stress = {
+            "available": True,
+            "note": "β加权价格冲击 · 期权按BS重定价(含gamma) · 未计IV上升",
+            "rows": [{"label": f"SPX {m * 100:.0f}%", "pnl": _signed(pnl),
+                      "pct": f"{pnl / nlv_s * 100:+.1f}%",
+                      "color": RED if pnl < 0 else GREEN}
+                     for m, pnl in stress_test(pf, pf.market)],
+        }
     elif pf.greeks_available:
         greeks = [
             {"label": "净 Delta", "value": "+142", "sub": "看涨敞口 · 短PUT+LEAP", "color": TEXT},
@@ -832,6 +842,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
             "note": prem_note,
         },
         "distributions": _distributions(pf),
+        "stress": stress,
         "alerts": alerts,
         "alertCount": tp_count,
         "leaps": leaps,

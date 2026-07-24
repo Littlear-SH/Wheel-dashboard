@@ -332,6 +332,19 @@ export interface IntradayDeck {
   hasData: boolean;
 }
 
+export interface StressRow {
+  label: string;
+  pnl: string;
+  pct: string;
+  color: string;
+}
+
+export interface Stress {
+  available: boolean;
+  note: string;
+  rows: StressRow[];
+}
+
 export interface Dashboard {
   meta: Meta;
   kpis: Kpi[];
@@ -343,6 +356,7 @@ export interface Dashboard {
   stratCounts: Record<string, number>;
   premAccum: PremAccum;
   distributions: Distribution[];
+  stress: Stress;
   alerts: Alert[];
   alertCount: number;
   leaps: Leap[];

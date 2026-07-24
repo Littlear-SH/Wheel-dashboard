@@ -89,6 +89,7 @@ function WheelBody({ data }: { data: Dashboard }) {
           distributions={data.distributions}
           equity={data.equity}
           ledger={data.ledger}
+          stress={data.stress}
         />
       </div>
 

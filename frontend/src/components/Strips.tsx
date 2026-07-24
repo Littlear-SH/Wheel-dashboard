@@ -5,7 +5,7 @@ export function HealthStrip({ items }: { items: HealthItem[] }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(${items.length}, 1fr)`,
+        gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
         gap: 1,
         background: "var(--line)",
         borderBottom: "1px solid var(--line)",
@@ -60,7 +60,7 @@ export function KpiStrip({ kpis }: { kpis: Kpi[] }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(${kpis.length}, 1fr)`,
+        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
         gap: 1,
         background: "var(--line)",
         borderBottom: "1px solid var(--line)",
@@ -107,7 +107,7 @@ export function AllocationStrip({ alloc }: { alloc: StratAlloc[] }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(2, 1fr)",
+        gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
         gap: 1,
         background: "var(--line)",
         borderBottom: "1px solid var(--line)",
@@ -153,7 +153,7 @@ export function GreeksStrip({ greeks }: { greeks: Greek[] }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(${greeks.length}, 1fr)`,
+        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
         gap: 1,
         background: "var(--line)",
         borderBottom: "1px solid var(--line)",
