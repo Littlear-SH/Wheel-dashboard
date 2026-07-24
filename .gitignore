@@ -35,3 +35,6 @@ backend/data/intraday_flex_last.xml
 
 # refresh cron log
 refresh.log
+
+# production build
+frontend/dist/

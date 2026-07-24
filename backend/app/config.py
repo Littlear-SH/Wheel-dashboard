@@ -79,6 +79,11 @@ class Settings:
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))
 
+    # Optional access token — REQUIRED if you expose the app beyond a private
+    # network (cloud / public tunnel). First visit with ?token=... sets a cookie.
+    # Empty = no auth (fine behind Tailscale / on localhost).
+    access_token: str = os.getenv("WHEELDECK_ACCESS_TOKEN", "")
+
     # Only count realized premium (权利金累计 / 流水 / 曲线) from this date on
     # (YYYY-MM-DD). Useful for a clean start when the blotter goes back further.
     realized_since: str = os.getenv("WHEELDECK_REALIZED_SINCE", "")
