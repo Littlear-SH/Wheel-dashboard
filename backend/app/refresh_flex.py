@@ -61,7 +61,10 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
     trades = flex.parse_trades(xml, account_id)
     nav = flex.parse_nav(xml, account_id)
 
-    held = flex.days_held_by_conid(trades, args.date)
+    # the report's actual as-of date (settled day it reflects), not the pull day
+    as_of = flex.parse_statement_date(xml, account_id) or args.date
+
+    held = flex.days_held_by_conid(trades, as_of)
     for p in positions:
         d = held.get(p.get("conid", ""))
         if d is not None:
@@ -69,7 +72,8 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
 
     total_upnl = sum(p.get("unrealized_pnl", 0.0) for p in positions)
     snapshot = {
-        "captured_at": args.date, "account_id": account,
+        "captured_at": as_of, "account_id": account,
+        "pulled_at": args.date,
         "summary": nav, "balances": {"unrealized_pnl": total_upnl},
         "positions": positions,
     }
@@ -98,9 +102,9 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
     if args.period == "Flex" and tdates:
         period = f"{tdates[0][5:]}~{tdates[-1][5:]}" if tdates[0] != tdates[-1] else tdates[-1][5:]
     trades_file.write_text(json.dumps(
-        {"period": period, "captured_at": args.date, "trades": all_trades}, ensure_ascii=False))
+        {"period": period, "captured_at": as_of, "trades": all_trades}, ensure_ascii=False))
 
-    print(f"  [{account}] {len(positions)} 持仓 · 本次 {len(trades)} 成交 · "
+    print(f"  [{account}] 结算日 {as_of} · {len(positions)} 持仓 · 本次 {len(trades)} 成交 · "
           f"新增 {len(all_trades) - n_prev} · 累计 {len(all_trades)} "
           f"({tdates[0] if tdates else '—'} ~ {tdates[-1] if tdates else '—'})")
 

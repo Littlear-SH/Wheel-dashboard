@@ -322,6 +322,22 @@ def _iso(raw: str) -> str:
     return f"{iso}T00:00:00Z"
 
 
+def parse_statement_date(xml: str, account_id: Optional[str] = None) -> str:
+    """The Flex report's actual as-of date (FlexStatement toDate), YYYY-MM-DD.
+
+    This is the settled trading day the data reflects — distinct from when the
+    pull ran. For a per-account (split) statement, match the account."""
+    root = ET.fromstring(xml)
+    for st in root.iter("FlexStatement"):
+        if account_id and (st.get("accountId") or "") != account_id:
+            continue
+        raw = st.get("toDate") or st.get("fromDate") or ""
+        digits = "".join(ch for ch in raw if ch.isdigit())[:8]
+        if len(digits) == 8:
+            return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
+    return ""
+
+
 def parse_nav(xml: str, account_id: Optional[str] = None) -> dict[str, float]:
     """NAV / cash / unrealized from EquitySummary or CashReport, if present."""
     root = ET.fromstring(xml)
