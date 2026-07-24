@@ -1,7 +1,42 @@
 import { useState } from "react";
 import type { Position } from "../types";
+import { useIsMobile } from "../lib/useIsMobile";
 
 const COLS = "104px 210px 92px 72px 100px 58px 72px";
+
+function MobileCard({ p }: { p: Position }) {
+  return (
+    <div style={{ padding: "13px 16px", borderBottom: "1px solid var(--line-2)", display: "flex", flexDirection: "column", gap: 9 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+          <span style={{ font: "700 15px 'Space Grotesk'" }}>{p.t}</span>
+          <span className="mono" style={{ fontSize: 10.5, color: p.kindColor }}>{p.contractText}</span>
+          <span className="mono" style={{ fontSize: 7.5, fontWeight: 600, padding: "1px 4px", borderRadius: 3, background: p.stratBg, color: p.stratColor, border: `1px solid ${p.stratBd}` }}>
+            {p.stratBadge}
+          </span>
+        </div>
+        <span className="mono" style={{ fontSize: 9.5, fontWeight: 600, padding: "4px 8px", borderRadius: 6, background: p.sigBg, color: p.sigTxt, border: `1px solid ${p.sigBd}`, whiteSpace: "nowrap" }}>
+          {p.sigLabel}
+        </span>
+      </div>
+      {/* progress bar */}
+      <div style={{ position: "relative", height: 20, borderRadius: 6, background: "var(--line-2)", overflow: "hidden", border: "1px solid #1a222b" }}>
+        <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: p.capW, background: p.capColor, borderRadius: "5px 0 0 5px" }} />
+        <div style={{ position: "absolute", left: p.tpLineW, top: 0, bottom: 0, borderLeft: "1px dashed rgba(255,255,255,.45)" }} />
+        <span className="mono" style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", fontSize: 11, fontWeight: 600, color: p.capTextColor }}>
+          {p.capText}
+        </span>
+      </div>
+      {/* stats row */}
+      <div className="mono" style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 11, flexWrap: "wrap" }}>
+        <span style={{ color: p.collectedColor, fontWeight: 600 }}>已收 {p.collectedText}</span>
+        <span style={{ color: p.dteColor }}>{p.dteLeftText}</span>
+        <span style={{ color: "var(--sub)" }}>Δ {p.deltaText}</span>
+        <span style={{ color: p.thetaColor, fontWeight: 600 }}>Θ {p.thetaText}</span>
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   positions: Position[];
@@ -12,6 +47,7 @@ interface Props {
 type SortKey = "标的" | "剩余DTE" | "收取%";
 
 export default function PositionsTable({ positions, counts, tpPct }: Props) {
+  const isMobile = useIsMobile();
   const [group, setGroup] = useState("全部");
   const [sortKey, setSortKey] = useState<SortKey>("收取%");
   const [asc, setAsc] = useState(false);
@@ -110,6 +146,13 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
         </div>
       </div>
 
+      {isMobile ? (
+        <div>
+          {rows.map((p, i) => (
+            <MobileCard key={`${p.t}-${p.contractText}-${i}`} p={p} />
+          ))}
+        </div>
+      ) : (
       <div className="xscroll">
         <div style={{ minWidth: 748 }}>
           <div
@@ -273,6 +316,7 @@ export default function PositionsTable({ positions, counts, tpPct }: Props) {
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }

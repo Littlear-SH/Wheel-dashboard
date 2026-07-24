@@ -9,6 +9,7 @@ import LeapTable from "./components/LeapTable";
 import CostBasisTable from "./components/CostBasisTable";
 import ApiMapping from "./components/ApiMapping";
 import IntradayDeck from "./components/IntradayDeck";
+import { useIsMobile } from "./lib/useIsMobile";
 
 export default function App() {
   const [deck, setDeck] = useState<DeckKey>("wheel");
@@ -71,6 +72,7 @@ export default function App() {
 }
 
 function WheelBody({ data }: { data: Dashboard }) {
+  const isMobile = useIsMobile();
   return (
     <>
       <KpiStrip kpis={data.kpis} />
@@ -93,7 +95,7 @@ function WheelBody({ data }: { data: Dashboard }) {
         />
       </div>
 
-      <ApiMapping rows={data.apiRows} />
+      {!isMobile && <ApiMapping rows={data.apiRows} />}
     </>
   );
 }
