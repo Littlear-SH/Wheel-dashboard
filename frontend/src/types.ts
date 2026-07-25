@@ -279,6 +279,7 @@ export interface Sweep {
   suggestedText: string;
   suggestedColor: string;
   totalWithdrawnText: string;
+  nextBaselineText: string;
   rows: SweepRow[];
   hint: string;
 }

@@ -13,6 +13,7 @@ exactly those instruments from the same Flex data:
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections import defaultdict
 from typing import Any
 
@@ -387,7 +388,9 @@ def sweep_state(total_realized: float) -> dict[str, float]:
                 if confirmed else principal)
     account = principal + total_realized - total_withdrawn
     eligible = max(0.0, account - baseline)
-    suggested = eligible * ratio
+    # half of profit-above-baseline, rounded DOWN to 百位 (5852→2926→2900)
+    step = settings.sweep_round or 1
+    suggested = math.floor(eligible * ratio / step) * step
     return {
         "principal": principal, "ratio": ratio, "account": account,
         "baseline": baseline, "eligible": eligible, "suggested": suggested,
@@ -407,6 +410,7 @@ def sweep_plan(total_realized: float) -> dict[str, Any]:
         "accountText": _fmt_usd(float(r.get("account_before") or 0)),
         "note": r.get("note", ""),
     } for r in reversed(store.load())]
+    next_baseline = s["account"] - s["suggested"] if s["suggested"] > 0 else s["baseline"]
     return {
         "configured": configured,
         "ratioPct": round(s["ratio"] * 100),
@@ -417,9 +421,10 @@ def sweep_plan(total_realized: float) -> dict[str, Any]:
         "suggestedText": _signed(s["suggested"]),
         "suggestedColor": TEAL if s["suggested"] > 0 else MUTE,
         "totalWithdrawnText": _fmt_usd(s["total_withdrawn"]),
+        "nextBaselineText": _fmt_usd(next_baseline),
         "rows": rows[:16],
-        "hint": ("在净值高于基线时,把盈利的一部分转入 Wheel 账户后,用 "
-                 "python -m app.confirm_sweep 确认" if configured
+        "hint": ("每周五收盘后取 ½ 基线上盈利(百位取整)转入 Wheel;周末/周一数据结算后 "
+                 "python -m app.weekly_sweep 自动记录并抬升高水位基线。" if configured
                  else "设置 WHEELDECK_INTRADAY_PRINCIPAL=本金 后启用"),
     }
 

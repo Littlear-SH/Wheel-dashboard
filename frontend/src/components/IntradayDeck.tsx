@@ -167,6 +167,7 @@ function SweepPanel({ sweep }: { sweep: Sweep }) {
             <SweepStat label="当前账户" value={sweep.accountText} color="var(--text)" />
             <SweepStat label="高水位基线" value={sweep.baselineText} />
             <SweepStat label="可提盈利" value={sweep.eligibleText} color={sweep.suggestedColor} />
+            <SweepStat label="归集后新基线" value={sweep.nextBaselineText} color="var(--gold)" />
             <SweepStat label="累计已归集" value={sweep.totalWithdrawnText} color="var(--teal)" />
           </div>
 

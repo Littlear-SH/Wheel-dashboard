@@ -35,6 +35,8 @@ backend/data/intraday_flex_last.xml
 
 # refresh cron log
 refresh.log
+serve.log
+weekly_sweep.log
 
 # production build
 frontend/dist/

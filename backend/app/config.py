@@ -104,6 +104,9 @@ class Settings:
     # confirmed withdrawal the baseline rises to the post-withdrawal balance.
     intraday_principal: float = float(os.getenv("WHEELDECK_INTRADAY_PRINCIPAL", "0") or 0)
     sweep_ratio: float = float(os.getenv("WHEELDECK_SWEEP_RATIO", "0.5") or 0.5)
+    # Round the suggested sweep DOWN to this granularity (100 = 百位取整,
+    # e.g. profit 5852 → half 2926 → swept 2900). Set 1 to disable rounding.
+    sweep_round: float = float(os.getenv("WHEELDECK_SWEEP_ROUND", "100") or 100)
 
 
 settings = Settings()
