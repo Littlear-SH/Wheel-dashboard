@@ -40,7 +40,7 @@ cat > "$PLIST" <<EOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd "$REPO" && ./refresh.sh && backend/.venv/bin/python -m app.weekly_sweep</string>
+    <string>cd "$REPO" && ./refresh.sh && cd backend && .venv/bin/python -m app.weekly_sweep</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>
