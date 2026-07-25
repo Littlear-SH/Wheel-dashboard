@@ -18,8 +18,7 @@ import datetime as dt
 
 from . import sweeps as store
 from .config import settings
-from .intraday import intraday_total_realized, sweep_state
-from .providers import get_provider
+from .intraday import intraday_portfolio, intraday_total_realized, sweep_state
 
 
 def main() -> None:
@@ -34,7 +33,7 @@ def main() -> None:
     if not settings.intraday_principal:
         raise SystemExit("请先设置 WHEELDECK_INTRADAY_PRINCIPAL=本金(见 backend/.env.example)")
 
-    pf = get_provider().get_portfolio()
+    pf = intraday_portfolio()
     tr = intraday_total_realized(pf)
     st = sweep_state(tr)
     amount = st["suggested"]  # already ½ × eligible, floored to 百位

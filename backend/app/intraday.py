@@ -362,6 +362,28 @@ def _cum_curve(day_rows: list[tuple[str, float]]) -> dict[str, Any]:
     }
 
 
+def intraday_portfolio() -> Portfolio:
+    """The intraday portfolio the CLI tools should sweep on — SAME source as the
+    /api/intraday endpoint. Prefers the isolated intraday sub-account snapshot
+    (data/intraday_snapshot.json + intraday_trades.json); falls back to the
+    default provider only in single-account mode.
+
+    This is critical: the default provider is the WHEEL account, whose blotter
+    may contain SPX/ES trades that would be wrongly counted as intraday P&L.
+    """
+    import pathlib
+    from .providers import get_provider
+    from .providers.snapshot import SnapshotProvider
+
+    data_dir = pathlib.Path(__file__).resolve().parent.parent / "data"
+    intr_snap = data_dir / "intraday_snapshot.json"
+    if intr_snap.exists():
+        return SnapshotProvider(
+            path=intr_snap, trades_path=data_dir / "intraday_trades.json"
+        ).get_portfolio()
+    return get_provider().get_portfolio()
+
+
 def intraday_total_realized(pf: Portfolio) -> float:
     """Total realized P&L on the intraday/hedge instruments (all history)."""
     syms = settings.intraday_symbols
