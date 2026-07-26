@@ -14,8 +14,10 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LABEL="com.wheeldeck.refresh"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
+GUI="gui/$(id -u)"
+
 if [ "${1:-}" = "--remove" ]; then
-  launchctl unload "$PLIST" 2>/dev/null || true
+  launchctl bootout "$GUI/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
   rm -f "$PLIST"
   echo "已卸载定时任务。"
   exit 0
@@ -54,6 +56,6 @@ EOF
 EOF
 } > "$PLIST"
 
-launchctl unload "$PLIST" 2>/dev/null || true
-launchctl load "$PLIST"
+launchctl bootout "$GUI/$LABEL" 2>/dev/null || true
+launchctl bootstrap "$GUI" "$PLIST" || launchctl load "$PLIST"
 printf '✅ 已安装:工作日 %02d:%02d 自动运行 refresh.sh\n   日志:%s/refresh.log\n   卸载:./deploy/install-refresh-cron.sh --remove\n' "$HOUR" "$MIN" "$REPO"

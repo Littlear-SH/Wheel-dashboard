@@ -18,8 +18,10 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LABEL="com.wheeldeck.weeklysweep"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
+GUI="gui/$(id -u)"
+
 if [ "${1:-}" = "--remove" ]; then
-  launchctl unload "$PLIST" 2>/dev/null || true
+  launchctl bootout "$GUI/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
   rm -f "$PLIST"
   echo "已卸载每周归集任务。"
   exit 0
@@ -55,7 +57,7 @@ cat > "$PLIST" <<EOF
 </plist>
 EOF
 
-launchctl unload "$PLIST" 2>/dev/null || true
-launchctl load "$PLIST"
+launchctl bootout "$GUI/$LABEL" 2>/dev/null || true
+launchctl bootstrap "$GUI" "$PLIST" || launchctl load "$PLIST"
 printf '✅ 已安装:每周(weekday %s)%02d:%02d 刷新数据并自动归集\n   日志:%s/weekly_sweep.log\n   卸载:./deploy/install-weekly-sweep.sh --remove\n' \
   "$WD" "$HOUR" "$MIN" "$REPO"

@@ -16,8 +16,10 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LABEL="com.wheeldeck.serve"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
+GUI="gui/$(id -u)"
+
 if [ "${1:-}" = "--remove" ]; then
-  launchctl unload "$PLIST" 2>/dev/null || true
+  launchctl bootout "$GUI/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
   rm -f "$PLIST"
   echo "已卸载常驻服务。"
   exit 0
@@ -67,7 +69,7 @@ cat > "$PLIST" <<EOF
 </plist>
 EOF
 
-launchctl unload "$PLIST" 2>/dev/null || true
-launchctl load "$PLIST"
+launchctl bootout "$GUI/$LABEL" 2>/dev/null || true
+launchctl bootstrap "$GUI" "$PLIST" || launchctl load "$PLIST"
 printf '✅ 已安装常驻服务 · http://0.0.0.0:%s\n   本机:   http://localhost:%s\n   Tailscale: http://<主机名>:%s\n   日志:   %s/serve.log\n   卸载:   ./deploy/install-serve-daemon.sh --remove\n' \
   "$PORT" "$PORT" "$PORT" "$REPO"
