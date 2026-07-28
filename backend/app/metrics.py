@@ -12,6 +12,7 @@ import datetime as dt
 from typing import Any, Optional
 
 from . import history
+from .config import settings
 from .domain import Portfolio
 
 # ---- palette (mirrors the design tokens) ------------------------------------
@@ -483,9 +484,10 @@ def _assignment_risk(pf: Portfolio) -> dict[str, Any]:
     at_risk = [p for p in have_delta if p.delta >= 0.45]
     n = sum(p.contracts for p in at_risk)
     principal = sum(p.collateral for p in at_risk)
-    # Time matters: Δ0.5 expiring this week is far more likely to be assigned
-    # than the same Δ with a month to recover.
-    urgent = [p for p in at_risk if (p.dte_left or 99) <= 7]
+    # Time matters: a high-Δ put inside the roll window needs a decision now,
+    # while the same Δ two months out still has time to recover.
+    win = settings.assignment_dte
+    urgent = [p for p in at_risk if (p.dte_left or 999) <= win]
     n_urgent = sum(p.contracts for p in urgent)
     principal_urgent = sum(p.collateral for p in urgent)
     nlv = pf.balances.portfolio_value or 1
@@ -495,15 +497,15 @@ def _assignment_risk(pf: Portfolio) -> dict[str, Any]:
     else:
         status = f"本金 {_fmt_usd(principal)}"
         if n_urgent:
-            status += f" · 7日内 {n_urgent}张 {_fmt_usd(principal_urgent)}"
-        # red when the imminent slice is material, or the whole book is heavy
+            status += f" · {win}日内 {n_urgent}张 {_fmt_usd(principal_urgent)}"
+        # red when the actionable slice is material, or the whole book is heavy
         if principal_urgent > nlv * 0.10 or principal > nlv * 0.3:
             color = RED
         else:
             color = GOLD
     return {"label": "接货预警", "value": f"{n} 张逼近", "status": status, "color": color,
-            "target": "卖PUT Δ≥0.45 逼近接货 · 数值=张数,状态=接货本金"
-                      "(并单列 7 日内到期部分:临近到期的高 Δ 最可能真被接货)"}
+            "target": f"卖PUT Δ≥0.45 逼近接货 · 数值=张数,状态=接货本金"
+                      f"(并单列 {win} 日内到期部分:进入该处理的窗口,需 roll 或准备接货)"}
 
 
 def _underlying_capital(pf: Portfolio) -> dict[str, float]:

@@ -102,6 +102,10 @@ class Settings:
     # and the fraction of profit-above-baseline to move into the wheel account.
     # Only profit above the ratcheting high-water baseline is eligible; after a
     # confirmed withdrawal the baseline rises to the post-withdrawal balance.
+    # 接货预警:高 Δ 卖PUT 进入"该处理了"窗口的剩余天数。21 DTE 是轮动惯例
+    # (gamma 开始加速,通常在此前 roll 或接货)。
+    assignment_dte: int = int(os.getenv("WHEELDECK_ASSIGNMENT_DTE", "21") or 21)
+
     intraday_principal: float = float(os.getenv("WHEELDECK_INTRADAY_PRINCIPAL", "0") or 0)
     sweep_ratio: float = float(os.getenv("WHEELDECK_SWEEP_RATIO", "0.5") or 0.5)
     # Round the suggested sweep DOWN to this granularity (100 = 百位取整,
