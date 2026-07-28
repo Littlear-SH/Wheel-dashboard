@@ -513,18 +513,30 @@ def _wcea(pf: Portfolio) -> dict[str, Any]:
     assigned, total long exposure ÷ NLV: ≤100% equity-covered (no leverage),
     above needs margin — the excess is the leverage."""
     nlv = pf.balances.portfolio_value or 1
-    pct = sum(_underlying_capital(pf).values()) / nlv * 100
+    exposure = sum(_underlying_capital(pf).values())
+    pct = exposure / nlv * 100
+
+    # How much exposure must come off to land under each threshold.
+    def _cut(target_pct: float) -> float:
+        return max(0.0, exposure - nlv * target_pct / 100)
+
+    cut150, cut130 = _cut(150), _cut(130)
+
     if pct <= 100:
         status, color = "无杠杆", GREEN
     elif pct <= 130:
         status, color = "温和杠杆", TEAL
     elif pct <= 150:
-        status, color = "偏高 · 提醒", GOLD
+        status, color = f"提醒 · 减 {_fmt_usd(cut130)}→130%", GOLD
     else:
-        status, color = "过高 · 警报", RED
+        status, color = f"警报 · 减 {_fmt_usd(cut150)}→150%", RED
+
+    target = "全PUT接货+持仓 ÷ 净值 · >130% 提醒 · >150% 警报"
+    if cut130 > 0:
+        target += (f" · 当前敞口 {_fmt_usd(exposure)}:降至150%需减 "
+                   f"{_fmt_usd(cut150)},降至130%需减 {_fmt_usd(cut130)}")
     return {"label": "最坏情况权益占用", "value": f"{pct:.0f}%",
-            "target": "全PUT接货+持仓 ÷ 净值 · >130% 提醒 · >150% 警报",
-            "status": status, "color": color}
+            "target": target, "status": status, "color": color}
 
 
 def _cash_coverage(pf: Portfolio) -> dict[str, Any]:
