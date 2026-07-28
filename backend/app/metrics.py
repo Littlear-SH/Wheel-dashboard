@@ -492,20 +492,31 @@ def _assignment_risk(pf: Portfolio) -> dict[str, Any]:
     principal_urgent = sum(p.collateral for p in urgent)
     nlv = pf.balances.portfolio_value or 1
 
+    # Deep ITM — Δ this high is effectively already assigned; rolling for a
+    # credit gets hard and the shares are the realistic outcome.
+    deep_d = settings.assignment_deep_delta
+    deep = [p for p in at_risk if p.delta >= deep_d]
+    n_deep = sum(p.contracts for p in deep)
+    principal_deep = sum(p.collateral for p in deep)
+
     if n == 0:
         status, color = "无逼近", GREEN
     else:
         status = f"本金 {_fmt_usd(principal)}"
         if n_urgent:
-            status += f" · {win}日内 {n_urgent}张 {_fmt_usd(principal_urgent)}"
-        # red when the actionable slice is material, or the whole book is heavy
-        if principal_urgent > nlv * 0.10 or principal > nlv * 0.3:
+            status += f" · {win}日内 {n_urgent}张"
+        if n_deep:
+            status += f" · 深ITM {n_deep}张 {_fmt_usd(principal_deep)}"
+        # red when an actionable slice is material, or the whole book is heavy
+        if (principal_urgent > nlv * 0.10 or principal_deep > nlv * 0.05
+                or principal > nlv * 0.3):
             color = RED
         else:
             color = GOLD
     return {"label": "接货预警", "value": f"{n} 张逼近", "status": status, "color": color,
-            "target": f"卖PUT Δ≥0.45 逼近接货 · 数值=张数,状态=接货本金"
-                      f"(并单列 {win} 日内到期部分:进入该处理的窗口,需 roll 或准备接货)"}
+            "target": f"卖PUT Δ≥0.45 逼近接货 · 数值=张数,状态=接货本金 · "
+                      f"{win}日内=进入处理窗口(需 roll 或备接货) · "
+                      f"深ITM=Δ≥{deep_d:.2f} 实质已接货,需备 {_fmt_usd(principal_deep)} 现金"}
 
 
 def _underlying_capital(pf: Portfolio) -> dict[str, float]:
