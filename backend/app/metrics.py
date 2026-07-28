@@ -483,15 +483,27 @@ def _assignment_risk(pf: Portfolio) -> dict[str, Any]:
     at_risk = [p for p in have_delta if p.delta >= 0.45]
     n = sum(p.contracts for p in at_risk)
     principal = sum(p.collateral for p in at_risk)
+    # Time matters: Δ0.5 expiring this week is far more likely to be assigned
+    # than the same Δ with a month to recover.
+    urgent = [p for p in at_risk if (p.dte_left or 99) <= 7]
+    n_urgent = sum(p.contracts for p in urgent)
+    principal_urgent = sum(p.collateral for p in urgent)
     nlv = pf.balances.portfolio_value or 1
+
     if n == 0:
         status, color = "无逼近", GREEN
-    elif principal <= nlv * 0.3:
-        status, color = f"本金 {_fmt_usd(principal)}", GOLD
     else:
-        status, color = f"本金 {_fmt_usd(principal)}", RED
+        status = f"本金 {_fmt_usd(principal)}"
+        if n_urgent:
+            status += f" · 7日内 {n_urgent}张 {_fmt_usd(principal_urgent)}"
+        # red when the imminent slice is material, or the whole book is heavy
+        if principal_urgent > nlv * 0.10 or principal > nlv * 0.3:
+            color = RED
+        else:
+            color = GOLD
     return {"label": "接货预警", "value": f"{n} 张逼近", "status": status, "color": color,
-            "target": "卖PUT |Δ|≥0.45 逼近接货 · 数值=张数,状态=接货本金"}
+            "target": "卖PUT Δ≥0.45 逼近接货 · 数值=张数,状态=接货本金"
+                      "(并单列 7 日内到期部分:临近到期的高 Δ 最可能真被接货)"}
 
 
 def _underlying_capital(pf: Portfolio) -> dict[str, float]:
