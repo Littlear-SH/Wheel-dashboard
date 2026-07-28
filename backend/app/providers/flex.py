@@ -34,19 +34,47 @@ class FlexError(RuntimeError):
 
 
 # ---- fetch -----------------------------------------------------------------
+# IBKR intermittently refuses to start a statement ("try again shortly"), which
+# would otherwise kill an unattended daily refresh for the whole day.
+_TRANSIENT = (
+    "could not be generated at this time",
+    "please try again shortly",
+    "too many requests",
+    "service unavailable",
+)
+
+
+def _is_transient(msg: str) -> bool:
+    low = msg.lower()
+    return any(s in low for s in _TRANSIENT)
+
+
 def fetch_statement(token: str, query_id: str, base_url: str,
-                    max_wait: float = 180.0) -> str:
+                    max_wait: float = 180.0, retries: int = 4,
+                    retry_wait: float = 30.0) -> str:
     """Run the two-step Flex protocol and return the statement XML.
 
     Wide date ranges (YTD / a year of activity) take IBKR longer to generate,
     so we poll patiently up to `max_wait` seconds (override via FLEX_MAX_WAIT).
+    Transient IBKR refusals are retried `retries` times, `retry_wait` s apart,
+    so an unattended cron run survives a momentary outage.
     """
     if not token or not query_id:
         raise FlexError("FLEX_TOKEN and FLEX_QUERY_ID must be set.")
     with httpx.Client(timeout=30.0) as c:
-        r = c.get(f"{base_url}/SendRequest", params={"t": token, "q": query_id, "v": "3"})
-        r.raise_for_status()
-        ref, url = _parse_send_response(r.text)
+        for attempt in range(retries + 1):
+            r = c.get(f"{base_url}/SendRequest",
+                      params={"t": token, "q": query_id, "v": "3"})
+            r.raise_for_status()
+            try:
+                ref, url = _parse_send_response(r.text)
+                break
+            except FlexError as exc:
+                if attempt >= retries or not _is_transient(str(exc)):
+                    raise
+                print(f"  IBKR 暂时无法生成报表,{retry_wait:.0f}s 后重试 "
+                      f"({attempt + 1}/{retries})…")
+                time.sleep(retry_wait)
 
         deadline = time.monotonic() + max_wait
         while True:
