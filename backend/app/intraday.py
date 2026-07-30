@@ -55,6 +55,7 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     today = today or dt.date.today()
     if pf.all_intraday:
         trades = list(pf.trades)
+        syms = {(t.get("symbol") or "").upper() for t in trades} - {""}
     else:
         syms = settings.intraday_symbols
         trades = [t for t in pf.trades if (t.get("symbol") or "").upper() in syms]
