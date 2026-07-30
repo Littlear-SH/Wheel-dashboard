@@ -55,43 +55,49 @@ def fetch_statement(token: str, query_id: str, base_url: str,
     """Run the two-step Flex protocol and return the statement XML.
 
     Wide date ranges (YTD / a year of activity) take IBKR longer to generate,
-    so we poll patiently up to `max_wait` seconds (override via FLEX_MAX_WAIT).
-    Transient IBKR refusals are retried `retries` times, `retry_wait` s apart,
-    so an unattended cron run survives a momentary outage.
+    so we poll patiently up to `max_wait` seconds (override via FLEX_MAX_WAIT)
+    before giving up on ONE attempt. The whole two-step cycle (SendRequest +
+    poll) is retried up to `retries` times, `retry_wait` s apart — this covers
+    BOTH IBKR refusing to start ("try again shortly") AND generation just
+    taking longer than `max_wait` on a given attempt, so an unattended cron
+    run survives a slow/overloaded statement instead of failing for the day.
     """
     if not token or not query_id:
         raise FlexError("FLEX_TOKEN and FLEX_QUERY_ID must be set.")
     with httpx.Client(timeout=30.0) as c:
         for attempt in range(retries + 1):
-            r = c.get(f"{base_url}/SendRequest",
-                      params={"t": token, "q": query_id, "v": "3"})
-            r.raise_for_status()
             try:
-                ref, url = _parse_send_response(r.text)
-                break
+                return _fetch_once(c, token, query_id, base_url, max_wait)
             except FlexError as exc:
-                if attempt >= retries or not _is_transient(str(exc)):
+                transient = _is_transient(str(exc)) or "still generating" in str(exc)
+                if attempt >= retries or not transient:
                     raise
-                print(f"  IBKR 暂时无法生成报表,{retry_wait:.0f}s 后重试 "
+                print(f"  Flex 未就绪({exc}),{retry_wait:.0f}s 后重试 "
                       f"({attempt + 1}/{retries})…")
                 time.sleep(retry_wait)
+    raise FlexError("unreachable")
 
-        deadline = time.monotonic() + max_wait
-        while True:
-            g = c.get(url, params={"t": token, "q": ref, "v": "3"})
-            g.raise_for_status()
-            text = g.text
-            if "Statement generation in progress" in text:
-                if time.monotonic() > deadline:
-                    raise FlexError(
-                        f"Flex statement still generating after {max_wait:.0f}s. "
-                        f"A wide date range can take longer — raise FLEX_MAX_WAIT "
-                        f"(e.g. FLEX_MAX_WAIT=300) and retry.")
-                time.sleep(5.0)
-                continue
-            if "<FlexQueryResponse" not in text:
-                raise FlexError(f"Unexpected Flex response: {text[:200]}")
-            return text
+
+def _fetch_once(c: "httpx.Client", token: str, query_id: str, base_url: str,
+                max_wait: float) -> str:
+    r = c.get(f"{base_url}/SendRequest", params={"t": token, "q": query_id, "v": "3"})
+    r.raise_for_status()
+    ref, url = _parse_send_response(r.text)
+
+    deadline = time.monotonic() + max_wait
+    while True:
+        g = c.get(url, params={"t": token, "q": ref, "v": "3"})
+        g.raise_for_status()
+        text = g.text
+        if "Statement generation in progress" in text:
+            if time.monotonic() > deadline:
+                raise FlexError(
+                    f"Flex statement still generating after {max_wait:.0f}s.")
+            time.sleep(5.0)
+            continue
+        if "<FlexQueryResponse" not in text:
+            raise FlexError(f"Unexpected Flex response: {text[:200]}")
+        return text
 
 
 def _parse_send_response(xml: str) -> tuple[str, str]:
