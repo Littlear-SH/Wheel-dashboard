@@ -165,6 +165,11 @@ class Portfolio:
     others: list[OtherPosition] = field(default_factory=list)
     # open positions on intraday / hedge instruments (SPX/SPY/QQQ) — Intraday deck
     intraday: list[IntradayLeg] = field(default_factory=list)
+    # True when this Portfolio is the DEDICATED intraday sub-account (loaded from
+    # intraday_snapshot.json / intraday_trades.json): every position/trade in it
+    # counts as intraday regardless of symbol — no whitelist filtering needed,
+    # since the account itself (not the ticker) is what defines "intraday" here.
+    all_intraday: bool = False
     # raw parsed trade blotter (all symbols) — consumed by the Intraday deck
     trades: list[dict] = field(default_factory=list)
     ledger: list[LedgerEntry] = field(default_factory=list)

@@ -27,10 +27,14 @@ _MARKET = _DATA / "ibkr_market.json"
 class SnapshotProvider(PortfolioProvider):
     def __init__(self, path: str | os.PathLike | None = None,
                  trades_path: str | os.PathLike | None = None,
-                 market_path: str | os.PathLike | None = None) -> None:
+                 market_path: str | os.PathLike | None = None,
+                 all_intraday: bool = False) -> None:
         self.path = Path(path or os.getenv("WHEELDECK_SNAPSHOT", _DEFAULT))
         self.trades_path = Path(trades_path or os.getenv("WHEELDECK_TRADES", _TRADES))
         self.market_path = Path(market_path or os.getenv("WHEELDECK_MARKET", _MARKET))
+        # True when this points at the DEDICATED intraday sub-account snapshot:
+        # every position/trade in it counts as intraday, no symbol whitelist.
+        self.all_intraday = all_intraday
 
     def get_portfolio(self) -> Portfolio:
         if not self.path.exists():
@@ -41,7 +45,7 @@ class SnapshotProvider(PortfolioProvider):
         raw = json.loads(self.path.read_text())
         captured_at = raw.get("captured_at")
         pf = parse_portfolio(raw, account_id=raw.get("account_id", "IBKR"),
-                             captured_at=captured_at)
+                             captured_at=captured_at, all_intraday=self.all_intraday)
         if self.trades_path.exists():
             self._attach_trades(pf, captured_at)
         if self.market_path.exists():
@@ -79,9 +83,11 @@ class SnapshotProvider(PortfolioProvider):
         today = dt.date.fromisoformat(captured_at) if captured_at else dt.date.today()
         raw = json.loads(self.trades_path.read_text())
         pf.trades = raw.get("trades", [])  # full blotter for the Intraday deck
-        # wheel realized/ledger excludes intraday/hedge instruments (SPX/SPY/QQQ)
-        # and (optionally) only counts realized premium from a start date on.
-        t = parse_trades(raw, today=today, exclude_symbols=settings.intraday_symbols,
+        # wheel realized/ledger excludes intraday/hedge instruments (SPX/SPY/QQQ);
+        # not applicable when this whole account IS the intraday account — there,
+        # every trade belongs on the Intraday deck regardless of symbol.
+        exclude = frozenset() if self.all_intraday else settings.intraday_symbols
+        t = parse_trades(raw, today=today, exclude_symbols=exclude,
                          since=settings.realized_since)
 
         pf.has_trades = True

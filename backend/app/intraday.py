@@ -53,8 +53,11 @@ def _stat(label: str, value: str, sub: str, color: str) -> dict[str, str]:
 
 def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any]:
     today = today or dt.date.today()
-    syms = settings.intraday_symbols
-    trades = [t for t in pf.trades if (t.get("symbol") or "").upper() in syms]
+    if pf.all_intraday:
+        trades = list(pf.trades)
+    else:
+        syms = settings.intraday_symbols
+        trades = [t for t in pf.trades if (t.get("symbol") or "").upper() in syms]
 
     # Group fills into ROUNDS (a credit spread's two legs close together as one
     # round) so every stat is per round-trip, not per single leg — otherwise a
@@ -379,13 +382,16 @@ def intraday_portfolio() -> Portfolio:
     intr_snap = data_dir / "intraday_snapshot.json"
     if intr_snap.exists():
         return SnapshotProvider(
-            path=intr_snap, trades_path=data_dir / "intraday_trades.json"
+            path=intr_snap, trades_path=data_dir / "intraday_trades.json",
+            all_intraday=True,
         ).get_portfolio()
     return get_provider().get_portfolio()
 
 
 def intraday_total_realized(pf: Portfolio) -> float:
     """Total realized P&L on the intraday/hedge instruments (all history)."""
+    if pf.all_intraday:
+        return sum(float(t.get("realized_pnl") or 0) for t in pf.trades)
     syms = settings.intraday_symbols
     return sum(float(t.get("realized_pnl") or 0) for t in pf.trades
                if (t.get("symbol") or "").upper() in syms)

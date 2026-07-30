@@ -91,7 +91,8 @@ def intraday(response: Response) -> dict:
     try:
         if intr_snap.exists():
             provider = SnapshotProvider(path=intr_snap,
-                                        trades_path=_DATA / "intraday_trades.json")
+                                        trades_path=_DATA / "intraday_trades.json",
+                                        all_intraday=True)
         else:
             provider = get_provider()
         portfolio = provider.get_portfolio()

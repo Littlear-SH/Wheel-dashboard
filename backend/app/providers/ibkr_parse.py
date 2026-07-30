@@ -105,7 +105,7 @@ def _total_mark(leg: dict[str, Any]) -> float:
 
 def parse_portfolio(
     raw: dict[str, Any], account_id: str = "IBKR",
-    captured_at: Optional[str] = None,
+    captured_at: Optional[str] = None, all_intraday: bool = False,
 ) -> Portfolio:
     today = dt.date.fromisoformat(captured_at) if captured_at else dt.date.today()
     legs = [_parse_leg(r, today) for r in raw.get("positions", [])]
@@ -138,8 +138,10 @@ def parse_portfolio(
     for sym, b in by_sym.items():
         shares = sum(s["qty"] for s in b["stk"])
 
-        # intraday / hedge instruments (SPX/SPY/QQQ, ES/MES…) -> Intraday deck
-        if sym in settings.intraday_symbols:
+        # intraday / hedge instruments (SPX/SPY/QQQ, ES/MES…) -> Intraday deck.
+        # In all_intraday mode (dedicated sub-account) EVERY symbol counts, not
+        # just the whitelist — the account itself defines "intraday" here.
+        if all_intraday or sym in settings.intraday_symbols:
             for lg in (b["stk"] + b["fut"] + b["put_s"] + b["put_l"] + b["call_s"]
                        + b["call_l"] + b["index"] + b["unknown"]):
                 intraday.append(_intraday_leg(lg))
@@ -229,7 +231,7 @@ def parse_portfolio(
         balances=balances, captured_at=(captured_at or ""),
         positions=positions, leaps=leaps, lots=lots,
         others=others, intraday=intraday, ledger=[], events={}, equity_history=[],
-        premium_target=1500, greeks_available=False,
+        premium_target=1500, greeks_available=False, all_intraday=all_intraday,
     )
 
 
