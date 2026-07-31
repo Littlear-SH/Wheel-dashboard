@@ -130,6 +130,25 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
     worst_day = min(day_vals) if day_vals else 0.0
     best_day = max(day_vals) if day_vals else 0.0
 
+    # Expectancy — what one round is WORTH on average, the number that decides
+    # whether the strategy is worth running at all:
+    #   E = 胜率×平均盈利 − 败率×平均亏损   (= avg_trade, but stated as edge)
+    # Also expressed in R (per unit of average loss) so it compares across sizes.
+    p_win = (len(wins) / n) if n else 0.0
+    expectancy = p_win * avg_win - (1 - p_win) * avg_loss
+    exp_r = (expectancy / avg_loss) if avg_loss else 0.0
+
+    # Consecutive losses — the streak that actually breaks discipline//capital.
+    streak = worst_streak = 0
+    cur_streak_live = 0
+    for r in rps:
+        if r < 0:
+            streak += 1
+            worst_streak = max(worst_streak, streak)
+        else:
+            streak = 0
+    cur_streak_live = streak  # trailing run at the end of the series
+
     def _ratio(x: float) -> str:
         return "∞" if x == float("inf") else f"{x:.2f}"
 
@@ -156,6 +175,12 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
         _stat("盈亏比", _ratio(wl_ratio), f"盈利因子 {_ratio(profit_factor)}",
               GREEN if wl_ratio >= 1 else GOLD),
         _stat("最大回撤", _signed(-max_dd), f"最差单日 {_signed(worst_day)}", RED),
+        _stat("期望值 / 回合", _signed(expectancy),
+              f"{exp_r:+.2f}R · 胜率{wr_trade:.0f}%×均盈{_signed(avg_win)} − 败率×均亏{_signed(-avg_loss)}",
+              GREEN if expectancy > 0 else RED),
+        _stat("最大连亏", f"{worst_streak} 回合",
+              (f"当前连亏 {cur_streak_live}" if cur_streak_live else "当前无连亏"),
+              RED if worst_streak >= 4 else GOLD),
     ]
 
     # ---- open legs, options grouped into spreads by expiry -----------------
