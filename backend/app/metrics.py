@@ -616,6 +616,54 @@ def _cash_coverage(pf: Portfolio) -> dict[str, Any]:
             "target": "现金+BOXX ÷ 接货本金", "status": status, "color": color}
 
 
+def assignment_cash(pf: Portfolio) -> dict[str, Any]:
+    """接货现金准备 — 现金覆盖率与接货预警本是一组数,分开看不出"还差多少钱"。
+
+    Near-term = the short puts already flagged as 逼近接货 (Δ≥0.45) that fall
+    inside the roll window, i.e. what could actually land in the account soon.
+    The gap is then measured against real cash, and against what could be
+    liquidated (shares + LEAPs) if the gap has to be closed.
+    """
+    b = pf.balances
+    win = settings.assignment_dte
+    puts = [p for p in pf.positions if p.kind == "PUT"]
+    near = [p for p in puts
+            if p.delta is not None and p.delta >= 0.45 and (p.dte_left or 999) <= win]
+
+    need_near = sum(p.collateral for p in near)
+    need_all = sum(p.collateral for p in puts)
+    cash = b.cash + b.boxx
+    liquid = (sum(h.shares * h.last for h in pf.lots) + sum(l.now for l in pf.leaps))
+    gap = max(0.0, need_near - cash)
+
+    if need_near <= 0:
+        verdict, vcolor = f"{win} 日内无逼近接货", GREEN
+    elif gap <= 0:
+        verdict, vcolor = "现金足以接货", GREEN
+    elif gap <= liquid:
+        pct = gap / liquid * 100 if liquid else 0
+        verdict, vcolor = f"需变现 {_fmt_usd(gap)}(约持仓的 {pct:.0f}%)", GOLD
+    else:
+        verdict, vcolor = f"现金+可变现仍缺 {_fmt_usd(gap - liquid)}", RED
+
+    rows = [
+        {"label": f"{win} 日内接货本金", "value": _fmt_usd(need_near),
+         "color": GOLD if need_near else MUTE,
+         "hint": f"Δ≥0.45 且 {win} 日内到期的卖PUT · {len(near)} 张"},
+        {"label": "全部卖PUT接货本金", "value": _fmt_usd(need_all), "color": SUB,
+         "hint": "所有在场卖PUT全被接的极端情形"},
+        {"label": "可用现金", "value": _fmt_usd(cash), "color": TEAL,
+         "hint": "现金 + BOXX 等现金等价物"},
+        {"label": "缺口", "value": _fmt_usd(gap),
+         "color": RED if gap > 0 else GREEN,
+         "hint": f"{win} 日内接货本金 − 可用现金"},
+        {"label": "可变现(正股+LEAP)", "value": _fmt_usd(liquid), "color": SUB,
+         "hint": "缺口需要平仓时能动用的资产"},
+    ]
+    return {"rows": rows, "verdict": verdict, "verdictColor": vcolor,
+            "gap": round(gap, 2)}
+
+
 def _concentration(pf: Portfolio) -> dict[str, Any]:
     """集中度 = 最大单一标的敞口 ÷ 净值."""
     nlv = pf.balances.portfolio_value or 1
@@ -914,6 +962,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         },
         "distributions": _distributions(pf),
         "stress": stress,
+        "assignmentCash": assignment_cash(pf),
         "alerts": alerts,
         "alertCount": tp_count,
         "leaps": leaps,

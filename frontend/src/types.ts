@@ -13,6 +13,21 @@ export interface DataHealthRow {
   color: string;
 }
 
+export interface AssignmentCashRow {
+  label: string;
+  value: string;
+  color: string;
+  hint: string;
+}
+
+/** 接货现金准备 — how much cash a near-term assignment needs vs what's on hand. */
+export interface AssignmentCash {
+  rows: AssignmentCashRow[];
+  verdict: string;
+  verdictColor: string;
+  gap: number;
+}
+
 export interface Meta {
   source: string;
   accountId: string;
@@ -377,6 +392,7 @@ export interface Dashboard {
   premAccum: PremAccum;
   distributions: Distribution[];
   stress: Stress;
+  assignmentCash: AssignmentCash;
   alerts: Alert[];
   alertCount: number;
   leaps: Leap[];
