@@ -37,6 +37,27 @@ _KEYS = ("symbol", "sec_type", "right", "strike", "side", "size", "price",
          "open_close", "order_id")
 
 
+def _is_degenerate(snapshot: dict) -> bool:
+    """An empty statement: no positions AND no net liquidation value. IBKR
+    returns these for a day that hasn't settled yet."""
+    if snapshot.get("positions"):
+        return False
+    nav = snapshot.get("summary") or {}
+    return not float(nav.get("net_liquidation") or 0)
+
+
+def _has_data(path: Path) -> bool:
+    """True when an existing snapshot on disk carries real positions/NAV worth
+    protecting from an empty overwrite."""
+    if not path.exists():
+        return False
+    try:
+        prev = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return False
+    return not _is_degenerate(prev)
+
+
 def _diagnostics(xml: str) -> None:
     """Whole-statement diagnostics (run once per pull)."""
     diag = flex.diagnose_positions(xml)
@@ -77,7 +98,16 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
         "summary": nav, "balances": {"unrealized_pnl": total_upnl},
         "positions": positions,
     }
-    (out / snap_name).write_text(json.dumps(snapshot, ensure_ascii=False))
+    # NEVER overwrite a good snapshot with a degenerate one. IBKR happily
+    # returns a statement dated "today" that is still completely empty when the
+    # day hasn't settled yet (e.g. a 06:00 CET cron = midnight in New York) —
+    # writing that would wipe the dashboard until the next successful pull.
+    snap_file = out / snap_name
+    if _is_degenerate(snapshot) and _has_data(snap_file):
+        print(f"  [{account}] ⚠ 报表为空(结算日 {as_of} · 0 持仓 · NLV 0),"
+              f"保留原有快照不覆盖。稍后数据结算完再刷新即可。")
+    else:
+        snap_file.write_text(json.dumps(snapshot, ensure_ascii=False))
 
     # accumulate trades across daily pulls (merge + de-dupe), never lose history
     def _key(t: dict) -> str:
