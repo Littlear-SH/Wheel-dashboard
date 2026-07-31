@@ -473,6 +473,39 @@ def staleness_warning(as_of: str, label: str = "数据") -> Optional[str]:
     return None
 
 
+def data_health() -> list[dict[str, Any]]:
+    """Per-account refresh outcome — answers "can I trust these numbers?".
+
+    Reads the pull log rather than the snapshot's own date: a failed pull
+    leaves the previous snapshot in place, which on its own still looks fresh.
+    """
+    from . import pull_state
+
+    rows: list[dict[str, Any]] = []
+    for acct, s in sorted(pull_state.load().items()):
+        stmt = s.get("statementDate") or "—"
+        gap = _weekday_gap(stmt, dt.date.today()) if stmt != "—" else 99
+        ok = bool(s.get("ok"))
+        if not ok:
+            status, color = "拉取失败", RED
+        elif gap > 1:
+            status, color = f"落后 {gap} 个交易日", GOLD
+        else:
+            status, color = "最新", GREEN
+        rows.append({
+            "account": acct,
+            "statementDate": stmt,
+            "positions": int(s.get("positions") or 0),
+            "at": (s.get("at") or "").replace("T", " ")[:16],
+            "lastOk": (s.get("lastOk") or "").replace("T", " ")[:16],
+            "ok": ok,
+            "error": s.get("error") or "",
+            "status": status,
+            "color": color,
+        })
+    return rows
+
+
 def _assignment_risk(pf: Portfolio) -> dict[str, Any]:
     """接货预警 — short puts whose |Δ| ≥ 0.45 are near/into the money and at real
     risk of assignment. Value = count, status = total assignment principal."""
@@ -863,6 +896,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
             "greeksAvailable": pf.greeks_available,
             "asOf": pf.captured_at,
             "warning": staleness_warning(pf.captured_at) if pf.source == "ibkr" else None,
+            "dataHealth": data_health(),
         },
         "kpis": kpis,
         "stratAlloc": strat_alloc,

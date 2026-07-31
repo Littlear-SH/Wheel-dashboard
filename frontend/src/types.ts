@@ -1,5 +1,18 @@
 // View-model types mirroring the backend build_dashboard() response.
 
+/** Per-account outcome of the last data refresh — "can I trust these numbers?" */
+export interface DataHealthRow {
+  account: string;
+  statementDate: string;
+  positions: number;
+  at: string;
+  lastOk: string;
+  ok: boolean;
+  error: string;
+  status: string;
+  color: string;
+}
+
 export interface Meta {
   source: string;
   accountId: string;
@@ -9,6 +22,7 @@ export interface Meta {
   greeksAvailable: boolean;
   asOf?: string; // snapshot capture date (freshness)
   warning?: string;
+  dataHealth?: DataHealthRow[];
 }
 
 export interface Kpi {
@@ -325,6 +339,7 @@ export interface IntradayDeck {
     status: string;
     symbols: string[];
     warning?: string;
+    dataHealth?: DataHealthRow[];
   };
   kpis: Kpi[];
   stats: IntradayStat[];

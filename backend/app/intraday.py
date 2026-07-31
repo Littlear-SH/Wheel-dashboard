@@ -19,6 +19,7 @@ from typing import Any
 
 from .config import settings
 from .domain import Portfolio
+from .metrics import data_health as _data_health
 from .metrics import staleness_warning as _staleness
 
 GREEN = "#3fb950"
@@ -186,6 +187,7 @@ def build_intraday(pf: Portfolio, today: dt.date | None = None) -> dict[str, Any
             "symbols": sorted(syms), "asOf": pf.captured_at,
             "warning": (_staleness(pf.captured_at, "日内数据")
                         if pf.source == "ibkr" else None),
+            "dataHealth": _data_health(),
         },
         "kpis": kpis,
         "stats": stats,

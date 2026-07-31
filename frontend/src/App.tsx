@@ -10,6 +10,7 @@ import CostBasisTable from "./components/CostBasisTable";
 import ApiMapping from "./components/ApiMapping";
 import IntradayDeck from "./components/IntradayDeck";
 import { useIsMobile } from "./lib/useIsMobile";
+import DataHealth from "./components/DataHealth";
 
 export default function App() {
   const [deck, setDeck] = useState<DeckKey>("wheel");
@@ -45,6 +46,8 @@ export default function App() {
           asOf={(m as { asOf?: string } | undefined)?.asOf}
           tpPct={wheel?.meta.tpPct}
         />
+
+        {m?.dataHealth && <DataHealth rows={m.dataHealth} />}
 
         {warning && (
           <div

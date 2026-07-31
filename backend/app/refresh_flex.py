@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from . import pull_state
 from .config import settings
 from .providers import flex
 
@@ -85,10 +86,12 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
     if account_id:
         covered = flex.statement_accounts(xml)
         if account_id not in covered:
-            print(f"  [{account_id}] ⚠ 该账户不在本次 Flex 报表内"
-                  f"(报表仅含: {', '.join(sorted(covered)) or '无'})。"
+            msg = (f"该账户不在本次 Flex 报表内(报表仅含: "
+                   f"{', '.join(sorted(covered)) or '无'})")
+            print(f"  [{account_id}] ⚠ {msg}。"
                   f"请在 IBKR 后台把该 Flex Query 的账户范围勾选上此账户。"
                   f"本次跳过,不改动已有数据。")
+            pull_state.record(account, ok=False, error=msg)
             return
 
     positions = flex.parse_positions(xml, account_id)
@@ -119,6 +122,8 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
     if _is_degenerate(snapshot) and _has_data(snap_file):
         print(f"  [{account}] ⚠ 报表为空(结算日 {as_of} · 0 持仓 · NLV 0),"
               f"保留原有快照不覆盖。稍后数据结算完再刷新即可。")
+        pull_state.record(account, ok=False,
+                          error=f"IBKR 报表为空(结算日 {as_of}),已保留原快照")
     else:
         # keep the last KNOWN-GOOD snapshot around, so even a bad write (or a
         # bug in the guard above) stays recoverable: `python -m app.restore_snapshot`
@@ -154,6 +159,8 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
     print(f"  [{account}] 结算日 {as_of} · {len(positions)} 持仓 · 本次 {len(trades)} 成交 · "
           f"新增 {len(all_trades) - n_prev} · 累计 {len(all_trades)} "
           f"({tdates[0] if tdates else '—'} ~ {tdates[-1] if tdates else '—'})")
+    pull_state.record(account, ok=True, statement_date=as_of,
+                      positions=len(positions))
 
 
 def _fetch_covering(want: set[str], args) -> str:
@@ -190,12 +197,14 @@ def _pull_one(token: str, query: str, account_id: Optional[str], snap_name: str,
     """
     if not query:
         print(f"  [{account}] 跳过:未配置 Flex Query ID")
+        pull_state.record(account, ok=False, error="未配置 Flex Query ID")
         return
     try:
         xml = flex.fetch_statement(token, query, settings.flex_base_url,
                                    max_wait=settings.flex_max_wait)
     except flex.FlexError as exc:
         print(f"  [{account}] ⚠ 拉取失败:{exc}")
+        pull_state.record(account, ok=False, error=str(exc))
         return
     (out / xml_name).write_text(xml)
     _diagnostics(xml)
