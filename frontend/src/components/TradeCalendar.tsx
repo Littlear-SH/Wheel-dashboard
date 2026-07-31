@@ -2,7 +2,10 @@ import { useMemo, useState } from "react";
 import type { IntradayDay } from "../types";
 
 const FILL_COLS = "52px 120px 44px 1fr 96px";
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+// Trading days only — weekends are dropped from the grid, but their P&L still
+// counts toward the weekly subtotal so nothing is silently lost.
+const WEEKDAYS = ["一", "二", "三", "四", "五"];
+const COLS = `repeat(${WEEKDAYS.length}, 1fr) 84px`;
 
 /** Monday-based weekday index (0=Mon … 6=Sun) for a YYYY-MM-DD string. */
 function dowMon(iso: string): number {
@@ -95,7 +98,7 @@ export default function TradeCalendar({ days }: { days: IntradayDay[] }) {
             className="mono"
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(7, 1fr) 84px",
+              gridTemplateColumns: COLS,
               gap: 4,
               fontSize: 9,
               color: "var(--dim)",
@@ -112,19 +115,22 @@ export default function TradeCalendar({ days }: { days: IntradayDay[] }) {
           </div>
 
           {weeks.map((week, wi) => {
+            // subtotal spans the FULL week (incl. weekends) even though only
+            // Mon–Fri get a cell — weekend fills still belong to the week.
             const weekTotal = week.reduce((s, iso) => s + (iso ? byIso[iso]?.realized ?? 0 : 0), 0);
             const weekHas = week.some((iso) => iso && byIso[iso]);
+            const weekend = week.slice(5).filter((iso) => iso && byIso[iso]) as string[];
             return (
               <div
                 key={wi}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(7, 1fr) 84px",
+                  gridTemplateColumns: COLS,
                   gap: 4,
                   marginBottom: 4,
                 }}
               >
-                {week.map((iso, di) => (
+                {week.slice(0, WEEKDAYS.length).map((iso, di) => (
                   <DayCell
                     key={di}
                     iso={iso}
@@ -135,10 +141,12 @@ export default function TradeCalendar({ days }: { days: IntradayDay[] }) {
                 ))}
                 <div
                   className="mono"
+                  title={weekend.length ? `含周末成交:${weekend.join("、")}` : undefined}
                   style={{
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "flex-end",
+                    gap: 3,
                     padding: "0 8px",
                     borderRadius: 6,
                     background: weekHas ? "#0f151c" : "transparent",
@@ -147,6 +155,11 @@ export default function TradeCalendar({ days }: { days: IntradayDay[] }) {
                     color: !weekHas ? "var(--dim)" : weekTotal >= 0 ? "var(--green)" : "var(--red)",
                   }}
                 >
+                  {weekend.length > 0 && (
+                    <span style={{ fontSize: 8, color: "var(--gold)" }} aria-label="含周末成交">
+                      ●
+                    </span>
+                  )}
                   {weekHas ? money(weekTotal) : "—"}
                 </div>
               </div>
