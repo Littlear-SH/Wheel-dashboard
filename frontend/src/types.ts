@@ -13,6 +13,17 @@ export interface DataHealthRow {
   color: string;
 }
 
+/** 财报/除息提醒 — one row per (held name, upcoming event), soonest first. */
+export interface EventRow {
+  t: string;
+  icon: string;
+  type: string;
+  day: number;
+  tag: string;
+  note: string;
+  accent: string;
+}
+
 /** 今日待处理 — one ranked to-do per leg that needs a decision. */
 export interface ActionRow {
   t: string;
@@ -409,6 +420,7 @@ export interface Dashboard {
   stress: Stress;
   assignmentCash: AssignmentCash;
   actions: ActionRow[];
+  events: EventRow[];
   alerts: Alert[];
   alertCount: number;
   leaps: Leap[];

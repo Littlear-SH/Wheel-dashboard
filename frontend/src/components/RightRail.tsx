@@ -1,4 +1,4 @@
-import type { AssignmentCash, Distribution, Equity, LedgerRow, PremAccum, Stress } from "../types";
+import type { AssignmentCash, Distribution, Equity, EventRow, LedgerRow, PremAccum, Stress } from "../types";
 import EquityCurve from "./EquityCurve";
 import Ledger from "./Ledger";
 import DailyBarChart from "./DailyBarChart";
@@ -10,6 +10,49 @@ interface Props {
   ledger: LedgerRow[];
   stress: Stress;
   assignmentCash: AssignmentCash;
+  events: EventRow[];
+}
+
+/** 财报/除息日历 — the gap risk a short seller cares about most. */
+function EventsPanel({ events }: { events: EventRow[] }) {
+  if (!events.length) return null;
+  return (
+    <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
+      <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
+        财报 / 除息日历
+      </span>
+      <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+        {events.map((e, i) => (
+          <div
+            key={`${e.t}-${e.type}-${i}`}
+            title={e.note}
+            style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }}
+          >
+            <span style={{ fontSize: 10 }}>{e.icon}</span>
+            <span style={{ font: "700 12px 'Space Grotesk'", minWidth: 46 }}>{e.t}</span>
+            <span className="mono" style={{ fontSize: 10, color: "var(--gray)", flex: 1 }}>{e.type}</span>
+            <span
+              className="mono"
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                padding: "2px 6px",
+                borderRadius: 4,
+                color: e.accent,
+                border: `1px solid ${e.accent}44`,
+                background: `${e.accent}14`,
+              }}
+            >
+              {e.tag}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="mono" style={{ marginTop: 10, fontSize: 8.5, color: "var(--dim)", lineHeight: 1.6 }}>
+        红=财报在到期前(跳空风险) · 金=短CALL除息前(早指派风险) · 悬停看说明
+      </div>
+    </div>
+  );
 }
 
 /** 接货现金准备 — 缺口是"要不要现在动手"的那个数,所以给它独立面板。 */
@@ -79,7 +122,7 @@ function StressPanel({ stress }: { stress: Stress }) {
   );
 }
 
-export default function RightRail({ premAccum, distributions, equity, ledger, stress, assignmentCash }: Props) {
+export default function RightRail({ premAccum, distributions, equity, ledger, stress, assignmentCash, events }: Props) {
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       {/* premium accumulation */}
@@ -106,6 +149,7 @@ export default function RightRail({ premAccum, distributions, equity, ledger, st
       <EquityCurve equity={equity} />
 
       {/* downside scenario stress test */}
+      <EventsPanel events={events} />
       <AssignmentCashPanel ac={assignmentCash} />
       <StressPanel stress={stress} />
 

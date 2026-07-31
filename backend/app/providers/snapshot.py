@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 
-from ..domain import Portfolio
+from ..domain import CorporateEvent, Portfolio
 from .base import PortfolioProvider
 from .ibkr_parse import parse_portfolio
 from .trades_parse import held_for, parse_trades
@@ -60,6 +60,25 @@ class SnapshotProvider(PortfolioProvider):
         raw = json.loads(self.market_path.read_text())
         pf.market = raw.get("underlyings", {})
         pf.greeks_available = bool(pf.market)
+
+        # earnings / ex-div dates ride along in the market file → event badges
+        # (⚡Nd on the position row, red when it lands before the leg's expiry)
+        today = dt.date.today()
+        for sym, md in pf.market.items():
+            ev = CorporateEvent()
+            if md.get("earnings"):
+                try:
+                    ev.earnings_in = (dt.date.fromisoformat(md["earnings"]) - today).days
+                except ValueError:
+                    pass
+            if md.get("exdiv"):
+                try:
+                    ev.exdiv_in = (dt.date.fromisoformat(md["exdiv"]) - today).days
+                    ev.dividend = md.get("dividend")
+                except ValueError:
+                    pass
+            if ev.earnings_in is not None or ev.exdiv_in is not None:
+                pf.events[sym] = ev
         for p in pf.positions:
             md = pf.market.get(p.ticker)
             if md and p.dte_left is not None:

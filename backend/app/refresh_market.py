@@ -110,6 +110,52 @@ def _hist_vol(t, window: int = 21):
     return hv if hv > 0 else None
 
 
+def _events_from_yahoo(t, today: dt.date) -> dict:
+    """Next earnings / ex-dividend dates for one ticker, {} when unavailable.
+
+    Earnings gaps are the short-seller's nightmare; the deck flags any leg
+    whose expiry sits BEYOND the earnings date. Yahoo's calendar shape varies
+    across yfinance versions, so parse defensively and never fail the pull.
+    """
+    out: dict = {}
+    try:
+        cal = t.calendar or {}
+        if not isinstance(cal, dict):        # older yfinance returns DataFrame
+            cal = {}
+        edates = cal.get("Earnings Date") or []
+        if not isinstance(edates, (list, tuple)):
+            edates = [edates]
+        future = sorted(d for d in (_as_date(x) for x in edates)
+                        if d is not None and d >= today)
+        if future:
+            out["earnings"] = future[0].isoformat()
+        exd = _as_date(cal.get("Ex-Dividend Date"))
+        if exd is not None and exd >= today:
+            out["exdiv"] = exd.isoformat()
+            div = cal.get("Dividend Rate") or cal.get("Dividend")
+            try:
+                if div:
+                    out["dividend"] = round(float(div), 4)
+            except (TypeError, ValueError):
+                pass
+    except Exception:  # noqa: BLE001 — events are best-effort garnish
+        pass
+    return out
+
+
+def _as_date(x) -> dt.date | None:
+    if x is None:
+        return None
+    if isinstance(x, dt.datetime):
+        return x.date()
+    if isinstance(x, dt.date):
+        return x
+    try:
+        return dt.date.fromisoformat(str(x)[:10])
+    except ValueError:
+        return None
+
+
 def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
     try:
         import yfinance as yf
@@ -151,7 +197,12 @@ def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
                     continue
                 iv, src = hv, "HV·1m"
             result[sym] = {"spot": round(spot, 4), "iv": round(iv, 4)}
-            print(f"  {sym}: spot {spot:.2f} · vol {iv:.1%} ({src})")
+            ev = _events_from_yahoo(t, today)
+            if ev:
+                result[sym].update(ev)
+            evs = " · ".join(f"{k} {v}" for k, v in (ev or {}).items() if k != "dividend")
+            print(f"  {sym}: spot {spot:.2f} · vol {iv:.1%} ({src})"
+                  + (f" · {evs}" if evs else ""))
         except Exception as exc:  # noqa: BLE001
             print(f"  {sym}: {exc}")
     return result

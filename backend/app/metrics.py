@@ -331,30 +331,45 @@ def _holdings(pf: Portfolio) -> list[dict[str, Any]]:
 
 
 def _events(pf: Portfolio, positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Earnings / ex-div reminders derived from open positions. Sorted by day."""
+    """Earnings / ex-div reminders derived from open positions. Sorted by day.
+    One row per (name, event) — the riskiest leg's coloring wins."""
     out: list[dict[str, Any]] = []
+    seen: dict[tuple, int] = {}
     for p in positions:
         ev = pf.events.get(p["t"])
         if not ev:
             continue
-        is_call = p["kind"] == "CALL"
-        dl = p["_dteLeft"]
+        is_call = p.get("_kind") == "CALL"
+        dl = p.get("_dteLeft") if p.get("_dteLeft") is not None else 99
         if ev.earnings_in is not None:
             risk = ev.earnings_in <= dl
-            out.append({
+            row = {
                 "t": p["t"], "icon": "⚡", "type": "财报", "day": ev.earnings_in,
                 "tag": f"T-{ev.earnings_in}d",
                 "note": "到期前 · 缺口/被指派风险↑" if risk else "到期后 · 影响小",
                 "accent": RED if risk else MUTE,
-            })
+            }
+            k = (p["t"], "财报")
+            if k not in seen:
+                seen[k] = len(out)
+                out.append(row)
+            elif risk and out[seen[k]]["accent"] == MUTE:
+                out[seen[k]] = row          # a riskier leg upgrades the row
         if ev.exdiv_in is not None:
             risk = ev.exdiv_in <= dl and is_call
-            out.append({
-                "t": p["t"], "icon": "💲", "type": f"除息 ${ev.dividend:g}",
+            row = {
+                "t": p["t"], "icon": "💲",
+                "type": f"除息 ${ev.dividend:g}" if ev.dividend else "除息",
                 "day": ev.exdiv_in, "tag": f"T-{ev.exdiv_in}d",
                 "note": "短 CALL 早期被指派风险" if risk else "对短 PUT 影响小",
                 "accent": GOLD if risk else MUTE,
-            })
+            }
+            k = (p["t"], "除息")
+            if k not in seen:
+                seen[k] = len(out)
+                out.append(row)
+            elif risk and out[seen[k]]["accent"] == MUTE:
+                out[seen[k]] = row
     out.sort(key=lambda e: e["day"])
     return out
 
@@ -1015,6 +1030,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "stress": stress,
         "assignmentCash": assignment_cash(pf),
         "actions": action_list(positions),
+        "events": _events(pf, positions),
         "alerts": alerts,
         "alertCount": tp_count,
         "leaps": leaps,
