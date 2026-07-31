@@ -356,6 +356,17 @@ def _iso(raw: str) -> str:
     return f"{iso}T00:00:00Z"
 
 
+def statement_accounts(xml: str) -> set[str]:
+    """Account ids the statement actually covers. An account missing here is a
+    Flex Query SCOPE problem (the query isn't set to include that account) —
+    not an empty trading day, and the caller must not treat it as real data."""
+    root = ET.fromstring(xml)
+    found = {st.get("accountId") or "" for st in root.iter("FlexStatement")}
+    found |= {p.get("accountId") or "" for p in root.iter("OpenPosition")}
+    found |= {t.get("accountId") or "" for t in root.iter("Trade")}
+    return {a for a in found if a}
+
+
 def parse_statement_date(xml: str, account_id: Optional[str] = None) -> str:
     """The Flex report's actual as-of date (FlexStatement toDate), YYYY-MM-DD.
 

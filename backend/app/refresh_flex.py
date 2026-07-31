@@ -78,6 +78,18 @@ def _diagnostics(xml: str) -> None:
 def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: str,
              account: str, out: Path, args) -> None:
     """Parse the statement for one account and write its snapshot + merged trades."""
+    # An account entirely absent from the statement means the Flex Query isn't
+    # scoped to it — NOT an empty trading day. Writing anything here would stamp
+    # a fabricated as-of date onto empty data and wipe the deck, so bail loudly.
+    if account_id:
+        covered = flex.statement_accounts(xml)
+        if account_id not in covered:
+            print(f"  [{account_id}] ⚠ 该账户不在本次 Flex 报表内"
+                  f"(报表仅含: {', '.join(sorted(covered)) or '无'})。"
+                  f"请在 IBKR 后台把该 Flex Query 的账户范围勾选上此账户。"
+                  f"本次跳过,不改动已有数据。")
+            return
+
     positions = flex.parse_positions(xml, account_id)
     trades = flex.parse_trades(xml, account_id)
     nav = flex.parse_nav(xml, account_id)
