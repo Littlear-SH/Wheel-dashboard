@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -155,6 +156,31 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
           f"({tdates[0] if tdates else '—'} ~ {tdates[-1] if tdates else '—'})")
 
 
+def _fetch_covering(want: set[str], args) -> str:
+    """Fetch the statement, retrying while it's missing an expected account.
+
+    IBKR omits an account entirely when that account's statement for the period
+    isn't ready yet — an early-morning cron can therefore get a statement with
+    only the sub-account in it. Accepting that would leave the other deck stale
+    (and used to wipe it), so treat a missing account like "not ready yet" and
+    re-fetch a few times before settling for what we got.
+    """
+    tries = max(1, settings.flex_account_retries)
+    xml = ""
+    for attempt in range(1, tries + 1):
+        xml = flex.fetch_statement(settings.flex_token, settings.flex_query_id,
+                                   settings.flex_base_url,
+                                   max_wait=settings.flex_max_wait)
+        missing = want - flex.statement_accounts(xml)
+        if not missing:
+            return xml
+        if attempt < tries:
+            print(f"  报表缺少账户 {', '.join(sorted(missing))}(IBKR 尚未生成完),"
+                  f"{settings.flex_account_retry_wait:.0f}s 后重取 ({attempt}/{tries - 1})…")
+            time.sleep(settings.flex_account_retry_wait)
+    return xml
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--token", default=None)
@@ -173,8 +199,9 @@ def main() -> None:
     # Split mode: ONE query carries both accounts, partitioned by accountId.
     split = bool(settings.flex_account_intraday) and not args.intraday and not args.query
     if split:
-        xml = flex.fetch_statement(settings.flex_token, settings.flex_query_id,
-                                   settings.flex_base_url, max_wait=settings.flex_max_wait)
+        want = {a for a in (settings.flex_account_wheel,
+                            settings.flex_account_intraday) if a}
+        xml = _fetch_covering(want, args)
         (out / "flex_last.xml").write_text(xml)
         _diagnostics(xml)
         _process(xml, settings.flex_account_wheel or None, "ibkr_snapshot.json",

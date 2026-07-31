@@ -75,6 +75,11 @@ class Settings:
     # How long to wait for IBKR to generate the statement (wide date ranges are
     # slower). Raise this if a big backfill query times out.
     flex_max_wait: float = float(os.getenv("FLEX_MAX_WAIT", "180") or 180)
+    # A statement can come back missing an account IBKR hasn't finished
+    # generating. Re-fetch this many times before accepting a partial report.
+    flex_account_retries: int = int(os.getenv("FLEX_ACCOUNT_RETRIES", "3") or 3)
+    flex_account_retry_wait: float = float(
+        os.getenv("FLEX_ACCOUNT_RETRY_WAIT", "120") or 120)
 
     # Default take-profit target (percent) when the client does not pass ?tp=.
     default_tp: int = int(os.getenv("WHEELDECK_DEFAULT_TP", "50"))
