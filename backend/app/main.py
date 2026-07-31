@@ -1,6 +1,7 @@
 """FastAPI app — serves the computed Wheel Deck dashboard view model."""
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -24,7 +25,7 @@ app = FastAPI(title="Wheel Deck API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -107,6 +108,38 @@ def intraday(response: Response) -> dict:
         data["meta"]["warning"] = warning
     response.headers["Cache-Control"] = "no-store"
     return data
+
+
+@app.post("/api/sweep/confirm")
+async def sweep_confirm(request: Request, response: Response) -> dict:
+    """Record a profit sweep from the UI — the same ledger entry the
+    `confirm_sweep` CLI writes, so the high-water baseline ratchets up.
+
+    Body: {"amount": 2900, "note": "..."} — amount omitted means "the suggested
+    amount". This only RECORDS a transfer you already made in IBKR; it moves no
+    money itself.
+    """
+    from . import sweeps as store
+    from .intraday import intraday_portfolio, intraday_total_realized, sweep_state
+
+    body = await request.json() if await request.body() else {}
+    if not settings.intraday_principal:
+        raise HTTPException(status_code=400,
+                            detail="未设置 WHEELDECK_INTRADAY_PRINCIPAL")
+
+    st = sweep_state(intraday_total_realized(intraday_portfolio()))
+    raw = body.get("amount")
+    amount = float(raw) if raw not in (None, "") else float(st["suggested"])
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="归集金额需大于 0")
+    if amount > st["account"]:
+        raise HTTPException(status_code=400, detail="归集金额超过账户余额")
+
+    baseline_after = st["account"] - amount
+    store.append(dt.date.today().isoformat(), amount, st["account"],
+                 baseline_after, str(body.get("note") or "面板确认"))
+    response.headers["Cache-Control"] = "no-store"
+    return {"ok": True, "amount": amount, "baselineAfter": baseline_after}
 
 
 # Serve the built frontend (single-port production) when it exists — run

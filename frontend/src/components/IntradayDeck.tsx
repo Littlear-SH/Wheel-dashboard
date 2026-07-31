@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import { KpiStrip } from "./Strips";
 import DailyBarChart from "./DailyBarChart";
+import { confirmSweep } from "../lib/api";
 import TradeCalendar from "./TradeCalendar";
 import { useIsMobile } from "../lib/useIsMobile";
 
@@ -148,7 +149,94 @@ function SweepStat({ label, value, color }: { label: string; value: string; colo
   );
 }
 
-function SweepPanel({ sweep }: { sweep: Sweep }) {
+/** Confirm a sweep from the UI. It RECORDS a transfer you already made in
+ *  IBKR (moving no money itself), so it asks before writing to the ledger. */
+function SweepConfirm({ sweep, onDone }: { sweep: Sweep; onDone: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const n = amount.trim() === "" ? undefined : Number(amount);
+      if (n !== undefined && (!isFinite(n) || n <= 0)) throw new Error("请输入正数金额");
+      const r = await confirmSweep(n, "面板确认");
+      setMsg(`已记录 $${Math.round(r.amount).toLocaleString("en-US")} · 新基线 $${Math.round(r.baselineAfter).toLocaleString("en-US")}`);
+      setAmount("");
+      setConfirming(false);
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line-2)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <input
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder={sweep.suggestedText.replace(/^\+/, "")}
+          inputMode="decimal"
+          className="mono"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            font: "600 11px 'JetBrains Mono'",
+            padding: "6px 8px",
+            borderRadius: 6,
+            background: "#0b0f14",
+            color: "var(--text)",
+            border: "1px solid var(--border)",
+          }}
+        />
+        <button
+          onClick={() => (confirming ? submit() : setConfirming(true))}
+          disabled={busy}
+          style={{
+            font: "600 10px 'JetBrains Mono'",
+            padding: "6px 10px",
+            borderRadius: 6,
+            cursor: busy ? "default" : "pointer",
+            whiteSpace: "nowrap",
+            background: confirming ? "#2a1e10" : "#12233a",
+            color: confirming ? "var(--gold)" : "var(--blue)",
+            border: `1px solid ${confirming ? "#4a3a18" : "#1c3a5a"}`,
+          }}
+        >
+          {busy ? "…" : confirming ? "确认记录?" : "记录归集"}
+        </button>
+        {confirming && !busy && (
+          <button
+            onClick={() => setConfirming(false)}
+            style={{
+              font: "600 10px 'JetBrains Mono'",
+              padding: "6px 8px",
+              borderRadius: 6,
+              cursor: "pointer",
+              background: "#12181f",
+              color: "var(--gray)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            取消
+          </button>
+        )}
+      </div>
+      <div className="mono" style={{ marginTop: 6, fontSize: 8.5, lineHeight: 1.6, color: err ? "var(--red)" : msg ? "var(--green)" : "var(--dim)" }}>
+        {err ?? msg ?? "留空则按建议金额 · 仅记账并抬升基线,不会真的转账"}
+      </div>
+    </div>
+  );
+}
+
+function SweepPanel({ sweep, onDone }: { sweep: Sweep; onDone: () => void }) {
   return (
     <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
       <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
@@ -176,6 +264,8 @@ function SweepPanel({ sweep }: { sweep: Sweep }) {
           <div className="mono" style={{ marginTop: 12, fontSize: 8.5, color: "var(--dim)", lineHeight: 1.6 }}>
             {sweep.hint}
           </div>
+
+          <SweepConfirm sweep={sweep} onDone={onDone} />
 
           {sweep.rows.length > 0 && (
             <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line-2)" }}>
@@ -225,7 +315,7 @@ function StatsGrid({ stats }: { stats: IntradayStat[] }) {
   );
 }
 
-export default function IntradayDeck({ data }: { data: IntradayData }) {
+export default function IntradayDeck({ data, onSweep }: { data: IntradayData; onSweep?: () => void }) {
   const isMobile = useIsMobile();
   return (
     <>
@@ -315,7 +405,7 @@ export default function IntradayDeck({ data }: { data: IntradayData }) {
         <div style={{ display: "flex", flexDirection: "column" }}>
           <CumulativePanel cum={data.cumulative} />
           <DailyPanel daily={data.daily} />
-          <SweepPanel sweep={data.sweep} />
+          <SweepPanel sweep={data.sweep} onDone={onSweep ?? (() => {})} />
           <div style={{ padding: "16px 18px" }}>
             <span style={{ font: "600 11px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
               按标的已实现盈亏

@@ -17,3 +17,21 @@ export function fetchDashboard(): Promise<Dashboard> {
 export function fetchIntraday(): Promise<IntradayDeck> {
   return getJson<IntradayDeck>(`/api/intraday`);
 }
+
+/** Record a sweep you already transferred in IBKR; ratchets the baseline. */
+export async function confirmSweep(
+  amount?: number,
+  note?: string,
+): Promise<{ ok: boolean; amount: number; baselineAfter: number }> {
+  const res = await fetch(`/api/sweep/confirm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ amount, note }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `确认失败 (${res.status})`);
+  }
+  return res.json();
+}

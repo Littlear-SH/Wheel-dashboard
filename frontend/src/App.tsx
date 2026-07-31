@@ -69,7 +69,12 @@ export default function App() {
         {!activeErr && !activeData && <div className="loading">加载中…</div>}
 
         {deck === "wheel" && wheel && <WheelBody data={wheel} />}
-        {deck === "intraday" && intra && <IntradayDeck data={intra} />}
+        {deck === "intraday" && intra && (
+          <IntradayDeck
+            data={intra}
+            onSweep={() => fetchIntraday().then(setIntra).catch(() => {})}
+          />
+        )}
       </div>
     </div>
   );
