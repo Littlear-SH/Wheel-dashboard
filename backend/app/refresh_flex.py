@@ -181,6 +181,27 @@ def _fetch_covering(want: set[str], args) -> str:
     return xml
 
 
+def _pull_one(token: str, query: str, account_id: Optional[str], snap_name: str,
+              trades_name: str, xml_name: str, account: str, out: Path, args) -> None:
+    """Fetch ONE Flex query (scoped to a single account) and process it.
+
+    A failure on one account must not abort the other, so errors are reported
+    and swallowed — the other deck still gets its refresh.
+    """
+    if not query:
+        print(f"  [{account}] 跳过:未配置 Flex Query ID")
+        return
+    try:
+        xml = flex.fetch_statement(token, query, settings.flex_base_url,
+                                   max_wait=settings.flex_max_wait)
+    except flex.FlexError as exc:
+        print(f"  [{account}] ⚠ 拉取失败:{exc}")
+        return
+    (out / xml_name).write_text(xml)
+    _diagnostics(xml)
+    _process(xml, account_id, snap_name, trades_name, account, out, args)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--token", default=None)
@@ -195,6 +216,24 @@ def main() -> None:
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+
+    # Two-query mode wins whenever a dedicated intraday query id is configured:
+    # each account has its OWN Flex query, so neither can be dropped because the
+    # other isn't ready. This is the robust setup when one combined query keeps
+    # returning only part of the accounts.
+    two_query = bool(settings.flex_query_id_intraday) and not args.intraday and not args.query
+    if two_query:
+        print("== 双查询模式:两个账户各用各的 Flex Query ==")
+        _pull_one(settings.flex_token, settings.flex_query_id,
+                  settings.flex_account_wheel or None, "ibkr_snapshot.json",
+                  "ibkr_trades.json", "flex_last.xml",
+                  settings.flex_account_wheel or "IBKR", out, args)
+        _pull_one(settings.flex_token_intraday or settings.flex_token,
+                  settings.flex_query_id_intraday,
+                  settings.flex_account_intraday or None, "intraday_snapshot.json",
+                  "intraday_trades.json", "intraday_flex_last.xml",
+                  settings.flex_account_intraday or "IBKR-Intraday", out, args)
+        return
 
     # Split mode: ONE query carries both accounts, partitioned by accountId.
     split = bool(settings.flex_account_intraday) and not args.intraday and not args.query

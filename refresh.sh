@@ -30,13 +30,11 @@ if [ -n "${FLEX_TOKEN:-}" ] && [ -n "${FLEX_QUERY_ID:-}" ]; then
 else
   echo "  跳过:未设置 FLEX_TOKEN / FLEX_QUERY_ID(见 backend/.env.example)"
 fi
-# Two-query mode: a separate Flex query for the intraday sub-account.
-# (Split mode — one query covering both accounts, FLEX_ACCOUNT_INTRADAY set —
-#  is handled inside the main refresh_flex call above, so nothing extra here.)
-if [ -z "${FLEX_ACCOUNT_INTRADAY:-}" ] && [ -n "${FLEX_QUERY_ID_INTRADAY:-}" ]; then
-  echo "-- Flex · 日内子账户(独立查询)--"
-  "$PY" -m app.refresh_flex --intraday || { echo "  ⚠ Flex(日内)拉取失败"; fail=$((fail + 1)); }
-fi
+# Nothing extra to do here for either multi-account setup: refresh_flex handles
+# BOTH internally — two-query mode (FLEX_QUERY_ID_INTRADAY set: each account has
+# its own query) and split mode (one query covering both, partitioned by
+# FLEX_ACCOUNT_INTRADAY). Only an explicit `--intraday` one-off needs a second
+# invocation, which you can run by hand.
 
 echo "== 2/3 Yahoo · Greeks 现价 + IV =="
 "$PY" -m app.refresh_market --yahoo || {
