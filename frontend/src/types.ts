@@ -13,6 +13,21 @@ export interface DataHealthRow {
   color: string;
 }
 
+/** 今日待处理 — one ranked to-do per leg that needs a decision. */
+export interface ActionRow {
+  t: string;
+  contract: string;
+  capText: string;
+  dteText: string;
+  deltaText: string;
+  amountText: string;
+  amount: number;
+  prio: number;
+  action: string;
+  color: string;
+  reason: string;
+}
+
 export interface AssignmentCashRow {
   label: string;
   value: string;
@@ -393,6 +408,7 @@ export interface Dashboard {
   distributions: Distribution[];
   stress: Stress;
   assignmentCash: AssignmentCash;
+  actions: ActionRow[];
   alerts: Alert[];
   alertCount: number;
   leaps: Leap[];

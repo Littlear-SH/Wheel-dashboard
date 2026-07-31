@@ -211,6 +211,9 @@ def _positions(pf: Portfolio) -> list[dict[str, Any]]:
             # carried for alerts / events
             "_tp": sig["tp"], "_accent": sig["accent"], "_reason": sig["reason"],
             "_cap": cap, "_contract": contract_text, "_dteLeft": dte_left,
+            # carried for the action list
+            "_kind": p.kind, "_delta": p.delta, "_collateral": p.collateral,
+            "_contracts": p.contracts, "_strike": p.strike,
         })
     # default order: biggest opportunities first (client can re-sort)
     out.sort(key=lambda r: (not r["_tp"], -r["_cap"]))
@@ -616,6 +619,54 @@ def _cash_coverage(pf: Portfolio) -> dict[str, Any]:
             "target": "现金+BOXX ÷ 接货本金", "status": status, "color": color}
 
 
+def action_list(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """今日待处理 — turns the deck's state into a ranked to-do list.
+
+    The panel already knows each leg's take-profit signal, Δ and DTE; what it
+    never did was say "so do this". Rules, most urgent first:
+
+      1 深度实值 (Δ≥deep)      → 接货 or roll down/out; the shares are coming
+      2 管理窗口 (≤21DTE, Δ高) → roll before gamma bites
+      3 达到止盈线              → close and free the collateral
+      4 浮亏且逼近行权          → watch / prepare
+
+    A leg matches at most once, at its highest-priority rule.
+    """
+    deep_d = settings.assignment_deep_delta
+    win = settings.assignment_dte
+    out: list[dict[str, Any]] = []
+    for p in positions:
+        d, dte, cap = p.get("_delta"), p.get("_dteLeft"), p.get("_cap") or 0.0
+        short_put = p.get("_kind") == "PUT"
+        base = {
+            "t": p["t"], "contract": p["_contract"],
+            "capText": f"{cap * 100:.0f}%",
+            "dteText": (f"{dte}d" if dte is not None else "—"),
+            "deltaText": (f"Δ{d:.2f}" if d is not None else "Δ—"),
+            "amountText": _fmt_usd(p.get("_collateral") or 0),
+        }
+        amt = float(p.get("_collateral") or 0)
+        if short_put and d is not None and d >= deep_d:
+            out.append({**base, "prio": 1, "action": "接货 / 下移展期", "color": RED,
+                        "amount": amt,
+                        "reason": f"Δ{d:.2f} 深度实值 · 需备 {_fmt_usd(amt)} 现金"})
+        elif d is not None and d >= 0.45 and dte is not None and dte <= win:
+            out.append({**base, "prio": 2, "action": "展期 (roll)", "color": GOLD,
+                        "amount": amt,
+                        "reason": f"剩 {dte} DTE 且 Δ{d:.2f} · 进入管理窗口,gamma 加速"})
+        elif p.get("_tp"):
+            out.append({**base, "prio": 3, "action": "平仓止盈", "color": GREEN,
+                        "amount": amt,
+                        "reason": p.get("_reason") or f"已收 {cap * 100:.0f}%"})
+        elif cap < 0 and d is not None and d >= 0.45:
+            out.append({**base, "prio": 4, "action": "监控", "color": TEAL,
+                        "amount": amt,
+                        "reason": f"浮亏且 Δ{d:.2f} 逼近行权价"})
+    # within a priority, biggest capital at stake first
+    out.sort(key=lambda r: (r["prio"], -r["amount"]))
+    return out
+
+
 def assignment_cash(pf: Portfolio) -> dict[str, Any]:
     """接货现金准备 — 现金覆盖率与接货预警本是一组数,分开看不出"还差多少钱"。
 
@@ -963,6 +1014,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "distributions": _distributions(pf),
         "stress": stress,
         "assignmentCash": assignment_cash(pf),
+        "actions": action_list(positions),
         "alerts": alerts,
         "alertCount": tp_count,
         "leaps": leaps,

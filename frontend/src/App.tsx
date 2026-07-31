@@ -11,6 +11,7 @@ import ApiMapping from "./components/ApiMapping";
 import IntradayDeck from "./components/IntradayDeck";
 import { useIsMobile } from "./lib/useIsMobile";
 import DataHealth from "./components/DataHealth";
+import ActionList from "./components/ActionList";
 
 export default function App() {
   const [deck, setDeck] = useState<DeckKey>("wheel");
@@ -82,6 +83,8 @@ function WheelBody({ data }: { data: Dashboard }) {
       <AllocationStrip alloc={data.stratAlloc} />
       <GreeksStrip greeks={data.greeks} />
       <HealthStrip items={data.health} />
+
+      <ActionList actions={data.actions} />
 
       <div className="deck-body">
         <div className="deck-main">
