@@ -45,6 +45,11 @@ echo "== 2/3 Yahoo · Greeks 现价 + IV =="
 echo "== 3/3 记录当日权益点(权益曲线自动生长) =="
 "$PY" -m app.record_equity || { echo "  ⚠ 权益点记录失败"; fail=$((fail + 1)); }
 
+# threshold alerts (macOS notifications) — only fires on material changes,
+# and never fails the refresh
+echo "== 阈值提醒 =="
+"$PY" -m app.notify || echo "  (提醒步骤失败,忽略)"
+
 echo "---------------------------------------------"
 if [ "$fail" -eq 0 ]; then
   echo "✅ 刷新完成 · 打开/刷新 http://localhost:5173 查看最新面板"

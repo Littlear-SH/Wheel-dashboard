@@ -42,3 +42,4 @@ weekly_sweep.log
 # production build
 frontend/dist/
 backend/data/pull_state.json
+backend/data/notify_state.json
