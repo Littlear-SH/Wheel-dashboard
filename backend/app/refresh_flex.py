@@ -107,6 +107,10 @@ def _process(xml: str, account_id: Optional[str], snap_name: str, trades_name: s
         print(f"  [{account}] ⚠ 报表为空(结算日 {as_of} · 0 持仓 · NLV 0),"
               f"保留原有快照不覆盖。稍后数据结算完再刷新即可。")
     else:
+        # keep the last KNOWN-GOOD snapshot around, so even a bad write (or a
+        # bug in the guard above) stays recoverable: `python -m app.restore_snapshot`
+        if not _is_degenerate(snapshot) and _has_data(snap_file):
+            (out / f"{snap_file.stem}.bak.json").write_text(snap_file.read_text())
         snap_file.write_text(json.dumps(snapshot, ensure_ascii=False))
 
     # accumulate trades across daily pulls (merge + de-dupe), never lose history
