@@ -305,6 +305,10 @@ export interface IntradayFill {
 
 export interface IntradayDay {
   date: string;
+  /** full YYYY-MM-DD — calendar layout keys off this */
+  iso: string;
+  /** numeric realized P&L, for weekly subtotals */
+  realized: number;
   nFills: number;
   nRound: number;
   nClose: number;

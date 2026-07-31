@@ -228,7 +228,8 @@ def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
         by_day[_date(t.get("trade_time", ""))].append(t)
 
     days: list[dict[str, Any]] = []
-    for d in sorted(by_day, reverse=True)[:60]:
+    # keep a long tail so the calendar can page back through past months
+    for d in sorted(by_day, reverse=True)[:400]:
         fills = sorted(by_day[d], key=lambda t: t.get("trade_time") or "")
         legs = []
         day_realized = 0.0
@@ -250,6 +251,8 @@ def _daily_log(trades: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         days.append({
             "date": d[5:],
+            "iso": d,                       # full YYYY-MM-DD, for calendar layout
+            "realized": round(day_realized, 2),   # numeric, for weekly subtotals
             "nFills": len(fills),
             "nRound": n_round,
             "nClose": n_close,

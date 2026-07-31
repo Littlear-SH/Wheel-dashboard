@@ -9,6 +9,8 @@ import type {
 } from "../types";
 import { KpiStrip } from "./Strips";
 import DailyBarChart from "./DailyBarChart";
+import TradeCalendar from "./TradeCalendar";
+import { useIsMobile } from "../lib/useIsMobile";
 
 const FILL_COLS = "52px 120px 44px 1fr 96px";
 
@@ -224,6 +226,7 @@ function StatsGrid({ stats }: { stats: IntradayStat[] }) {
 }
 
 export default function IntradayDeck({ data }: { data: IntradayData }) {
+  const isMobile = useIsMobile();
   return (
     <>
       <KpiStrip kpis={data.kpis} />
@@ -296,14 +299,16 @@ export default function IntradayDeck({ data }: { data: IntradayData }) {
             </div>
           </div>
 
-          {/* trade log — per-day summary, click a day to review its fills */}
+          {/* trade log — calendar on desktop, compact list on phones */}
           <div style={{ borderTop: "1px solid var(--line)", padding: "14px 20px 8px" }}>
             <span style={{ font: "600 12px 'Space Grotesk'", letterSpacing: ".05em", color: "var(--sub)" }}>
-              日内复盘 · 按天{" "}
-              <span className="mono" style={{ color: "var(--dim)", fontWeight: 400 }}>· 点击展开当日明细</span>
+              日内复盘 · {isMobile ? "按天" : "日历"}{" "}
+              <span className="mono" style={{ color: "var(--dim)", fontWeight: 400 }}>
+                · 点击某天查看流水
+              </span>
             </span>
           </div>
-          <DayLog days={data.days} />
+          {isMobile ? <DayLog days={data.days} /> : <TradeCalendar days={data.days} />}
         </div>
 
         {/* right rail */}
