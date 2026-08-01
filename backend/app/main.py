@@ -142,6 +142,19 @@ async def sweep_confirm(request: Request, response: Response) -> dict:
     return {"ok": True, "amount": amount, "baselineAfter": baseline_after}
 
 
+@app.post("/api/sweep/undo")
+def sweep_undo(response: Response) -> dict:
+    """Undo the MOST RECENT confirmed sweep (remove its ledger line). The
+    baseline falls back to the previous entry automatically."""
+    from . import sweeps as store
+
+    removed = store.pop_last()
+    if removed is None:
+        raise HTTPException(status_code=400, detail="没有可撤销的归集记录")
+    response.headers["Cache-Control"] = "no-store"
+    return {"ok": True, "removed": removed}
+
+
 # Serve the built frontend (single-port production) when it exists — run
 # `npm run build` first (see serve.sh). Mounted last so /api routes win.
 if _FRONTEND_DIST.exists():

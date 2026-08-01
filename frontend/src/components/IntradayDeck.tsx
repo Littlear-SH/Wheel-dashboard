@@ -9,7 +9,7 @@ import type {
 } from "../types";
 import { KpiStrip } from "./Strips";
 import DailyBarChart from "./DailyBarChart";
-import { confirmSweep } from "../lib/api";
+import { confirmSweep, undoSweep } from "../lib/api";
 import TradeCalendar from "./TradeCalendar";
 import { useIsMobile } from "../lib/useIsMobile";
 
@@ -236,6 +236,64 @@ function SweepConfirm({ sweep, onDone }: { sweep: Sweep; onDone: () => void }) {
   );
 }
 
+/** Undo the newest confirmed sweep — two-step, since it edits the ledger. */
+function SweepUndo({ onDone }: { onDone: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const run = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await undoSweep();
+      setConfirming(false);
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+      {err && <span className="mono" style={{ fontSize: 8.5, color: "var(--red)" }}>{err}</span>}
+      <button
+        onClick={() => (confirming ? run() : setConfirming(true))}
+        disabled={busy}
+        style={{
+          font: "600 9px 'JetBrains Mono'",
+          padding: "3px 7px",
+          borderRadius: 5,
+          cursor: busy ? "default" : "pointer",
+          background: confirming ? "#2a1416" : "#12181f",
+          color: confirming ? "var(--red)" : "var(--gray)",
+          border: `1px solid ${confirming ? "#4a1d20" : "var(--border)"}`,
+        }}
+      >
+        {busy ? "…" : confirming ? "确认撤销最近一笔?" : "撤销最近一笔"}
+      </button>
+      {confirming && !busy && (
+        <button
+          onClick={() => setConfirming(false)}
+          style={{
+            font: "600 9px 'JetBrains Mono'",
+            padding: "3px 6px",
+            borderRadius: 5,
+            cursor: "pointer",
+            background: "#12181f",
+            color: "var(--gray)",
+            border: "1px solid var(--border)",
+          }}
+        >
+          取消
+        </button>
+      )}
+    </span>
+  );
+}
+
 function SweepPanel({ sweep, onDone }: { sweep: Sweep; onDone: () => void }) {
   return (
     <div style={{ padding: "16px 18px", borderBottom: "1px solid var(--line)" }}>
@@ -269,8 +327,11 @@ function SweepPanel({ sweep, onDone }: { sweep: Sweep; onDone: () => void }) {
 
           {sweep.rows.length > 0 && (
             <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line-2)" }}>
-              <div className="mono" style={{ fontSize: 8.5, color: "var(--mute)", textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 7 }}>
-                已确认归集
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
+                <span className="mono" style={{ fontSize: 8.5, color: "var(--mute)", textTransform: "uppercase", letterSpacing: ".04em" }}>
+                  已确认归集
+                </span>
+                <SweepUndo onDone={onDone} />
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 150, overflowY: "auto" }}>
                 {sweep.rows.map((r, i) => (

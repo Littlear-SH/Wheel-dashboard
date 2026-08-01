@@ -43,6 +43,20 @@ def load(path: Optional[Path] = None) -> list[dict]:
     return rows
 
 
+def pop_last(path: Optional[Path] = None) -> Optional[dict]:
+    """Remove the most recent sweep (undo). Returns the removed entry, or None
+    when the log is empty. The baseline naturally falls back to the previous
+    entry's baseline_after (or the principal when none remain)."""
+    p = path or _path()
+    rows = load(p)
+    if not rows:
+        return None
+    removed = rows.pop()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in rows))
+    return removed
+
+
 def append(date: str, amount: float, account_before: float,
            baseline_after: float, note: str = "", path: Optional[Path] = None) -> list[dict]:
     """Append one confirmed sweep and persist. Returns the full log."""
