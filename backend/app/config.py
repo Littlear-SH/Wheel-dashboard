@@ -76,11 +76,11 @@ class Settings:
     # slower). Raise this if a big backfill query times out.
     flex_max_wait: float = float(os.getenv("FLEX_MAX_WAIT", "180") or 180)
     # Transient "could not be generated" refusals: how many times to re-run the
-    # whole SendRequest+poll cycle, and how long between tries. IBKR weekend
-    # maintenance can refuse for a while — raise the wait for unattended runs
-    # (e.g. FLEX_RETRY_WAIT=300 rides out a longer outage at ~25min total).
+    # whole SendRequest+poll cycle, and how long between tries. A weekend
+    # maintenance window outlasts any sane retry loop anyway — the guards keep
+    # data intact and the next scheduled run picks it up.
     flex_retries: int = int(os.getenv("FLEX_RETRIES", "4") or 4)
-    flex_retry_wait: float = float(os.getenv("FLEX_RETRY_WAIT", "120") or 120)
+    flex_retry_wait: float = float(os.getenv("FLEX_RETRY_WAIT", "30") or 30)
     # A statement can come back missing an account IBKR hasn't finished
     # generating. Re-fetch this many times before accepting a partial report.
     flex_account_retries: int = int(os.getenv("FLEX_ACCOUNT_RETRIES", "3") or 3)
