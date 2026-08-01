@@ -215,6 +215,32 @@ def _pull_one(token: str, query: str, account_id: Optional[str], snap_name: str,
     _process(xml, account_id, snap_name, trades_name, account, out, args)
 
 
+_LOCKOUT_MARK = "Too many failed attempts"
+_LOCKOUT_COOLDOWN_MIN = 120
+
+
+def _in_lockout_cooldown() -> bool:
+    """True while IBKR's abuse lockout is likely still active.
+
+    Once IBKR answers "Too many failed attempts", every further request only
+    extends the lockout — so after recording one, skip Flex entirely for a
+    cooldown window instead of knocking again."""
+    for s in pull_state.load().values():
+        if _LOCKOUT_MARK not in (s.get("error") or ""):
+            continue
+        try:
+            at = dt.datetime.fromisoformat(s.get("at") or "")
+        except ValueError:
+            continue
+        mins = (dt.datetime.now() - at).total_seconds() / 60
+        if mins < _LOCKOUT_COOLDOWN_MIN:
+            print(f"  ⚠ {int(mins)} 分钟前触发过 IBKR 请求锁定"
+                  f"(Too many failed attempts),冷却 {_LOCKOUT_COOLDOWN_MIN} 分钟内"
+                  f"跳过 Flex 拉取,避免延长锁定。数据保持原样。")
+            return True
+    return False
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--token", default=None)
@@ -229,6 +255,9 @@ def main() -> None:
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+
+    if _in_lockout_cooldown():
+        return
 
     # Two-query mode wins whenever a dedicated intraday query id is configured:
     # each account has its OWN Flex query, so neither can be dropped because the
