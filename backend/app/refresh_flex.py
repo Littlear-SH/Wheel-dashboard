@@ -177,7 +177,9 @@ def _fetch_covering(want: set[str], args) -> str:
     for attempt in range(1, tries + 1):
         xml = flex.fetch_statement(settings.flex_token, settings.flex_query_id,
                                    settings.flex_base_url,
-                                   max_wait=settings.flex_max_wait)
+                                   max_wait=settings.flex_max_wait,
+                                   retries=settings.flex_retries,
+                                   retry_wait=settings.flex_retry_wait)
         missing = want - flex.statement_accounts(xml)
         if not missing:
             return xml
@@ -201,7 +203,9 @@ def _pull_one(token: str, query: str, account_id: Optional[str], snap_name: str,
         return
     try:
         xml = flex.fetch_statement(token, query, settings.flex_base_url,
-                                   max_wait=settings.flex_max_wait)
+                                   max_wait=settings.flex_max_wait,
+                                   retries=settings.flex_retries,
+                                   retry_wait=settings.flex_retry_wait)
     except flex.FlexError as exc:
         print(f"  [{account}] ⚠ 拉取失败:{exc}")
         pull_state.record(account, ok=False, error=str(exc))
@@ -273,7 +277,9 @@ def main() -> None:
                                             "ibkr_trades.json", "flex_last.xml")
 
     xml = flex.fetch_statement(token, query, settings.flex_base_url,
-                               max_wait=settings.flex_max_wait)
+                               max_wait=settings.flex_max_wait,
+                                   retries=settings.flex_retries,
+                                   retry_wait=settings.flex_retry_wait)
     (out / xml_name).write_text(xml)
     _diagnostics(xml)
     _process(xml, None, snap_name, trades_name, account, out, args)
