@@ -225,10 +225,41 @@ def main() -> None:
     ap.add_argument("--period", default="Flex")
     ap.add_argument("--intraday", action="store_true",
                     help="two-query mode: pull the intraday sub-account query into its files")
+    ap.add_argument("--xml", default=None, metavar="FILE",
+                    help="offline mode: process a manually-downloaded Flex XML "
+                         "instead of fetching (same parsing/merge/guards). The "
+                         "target account is auto-detected from the statement; "
+                         "use --intraday to force the intraday files.")
     args = ap.parse_args()
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+
+    # Offline: a statement you downloaded from IBKR's website — for when the
+    # Flex Web Service refuses (maintenance, empty-period, lockout) but the
+    # web UI still generates fine.
+    if args.xml:
+        xml = Path(args.xml).read_text()
+        _diagnostics(xml)
+        covered = flex.statement_accounts(xml)
+        intr = settings.flex_account_intraday
+        wheel = settings.flex_account_wheel
+        did = 0
+        if wheel and wheel in covered:
+            _process(xml, wheel, "ibkr_snapshot.json", "ibkr_trades.json",
+                     wheel, out, args)
+            did += 1
+        if intr and intr in covered:
+            _process(xml, intr, "intraday_snapshot.json", "intraday_trades.json",
+                     intr, out, args)
+            did += 1
+        if not did:  # accounts not configured — treat the whole file as main
+            target = ("intraday_snapshot.json", "intraday_trades.json") \
+                if args.intraday else ("ibkr_snapshot.json", "ibkr_trades.json")
+            _process(xml, None, target[0], target[1],
+                     args.account or (sorted(covered)[0] if covered else "IBKR"),
+                     out, args)
+        return
 
     # Two-query mode wins whenever a dedicated intraday query id is configured:
     # each account has its OWN Flex query, so neither can be dropped because the
