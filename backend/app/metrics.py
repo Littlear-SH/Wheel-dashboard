@@ -867,12 +867,16 @@ def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
 
 
 def _sector_of(pf: Portfolio, sym: str) -> str:
-    """Resolve a symbol's sector: manual override > market-file sector > 未分类."""
+    """Resolve a symbol's sector: manual override > market-file sector >
+    builtin ETF map > 未分类. The builtin map matters as a read-side fallback:
+    the market file only carries sectors after a refresh has fetched them."""
+    from .refresh_market import _ETF_SECTOR  # local: avoids import at startup
+
     ov = settings.sector_overrides.get(sym.upper())
     if ov:
         return ov
     md = pf.market.get(sym) or {}
-    return md.get("sector") or "未分类"
+    return md.get("sector") or _ETF_SECTOR.get(sym.upper()) or "未分类"
 
 
 def _sector_capital(pf: Portfolio) -> dict[str, float]:
