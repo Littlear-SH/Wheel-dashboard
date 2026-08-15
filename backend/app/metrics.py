@@ -855,14 +855,6 @@ def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
     if bars:
         dists.append({"title": "持仓分布 · 正股 + LEAP + 现金", "bars": bars})
 
-    # 3) 板块资金分布 — worst-case capital per underlying (put principal +
-    #    shares + LEAP, same口径 as WCEA) grouped by sector, so hidden sector
-    #    concentration (e.g. semis via 5 different tickers) becomes visible.
-    sec = _sector_capital(pf)
-    bars = _top_bars(list(sec.items()))
-    if bars:
-        dists.append({"title": "板块资金分布 · 最坏情况占用", "bars": bars})
-
     return dists
 
 
@@ -1074,8 +1066,7 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
-        "health": [_wcea(pf), _assignment_risk(pf), _cash_coverage(pf), _concentration(pf),
-                   _sector_concentration(pf)]
+        "health": [_wcea(pf), _assignment_risk(pf), _cash_coverage(pf), _concentration(pf)]
                   + _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),
