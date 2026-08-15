@@ -61,7 +61,12 @@ def parse_trades(raw: dict[str, Any], today: Optional[dt.date] = None,
         sym = t.get("symbol", "?")
         # 收租 (cost-basis) is lifetime — always counted, regardless of `since`.
         by_symbol[sym] += rp
-        if (t.get("right") or "").upper() == "CALL":
+        # 收租 = SHORT-call premium only. Realized P&L rides on the CLOSING
+        # trade: a short call closes with a BUY (buy-back / expiry / assignment
+        # all book as BUY), a long call closes with a SELL — so long-call gains
+        # (spread legs, closed LEAPs) never masquerade as covered-call rent.
+        if ((t.get("right") or "").upper() == "CALL"
+                and (t.get("side") or "").upper() == "BUY"):
             calls_by_symbol[sym] += rp
         # The 权利金累计 / 流水 / 曲线 only count on/after the start date.
         if since and d < since:

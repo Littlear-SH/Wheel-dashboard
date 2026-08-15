@@ -123,10 +123,16 @@ class SnapshotProvider(PortfolioProvider):
         calls_by_sym = t.get("realized_calls_by_symbol", {})
         by_sym = t.get("realized_by_symbol", {})
         src = calls_by_sym if calls_by_sym else by_sym
+        # a symbol held as several lots splits the premium pro-rata by shares —
+        # assigning the FULL amount to each lot would double-count the rent
+        shares_by_sym: dict[str, float] = {}
+        for lot in pf.lots:
+            shares_by_sym[lot.ticker] = shares_by_sym.get(lot.ticker, 0.0) + lot.shares
         for lot in pf.lots:
             prem = src.get(lot.ticker, 0.0)
-            if prem > 0:
-                lot.collected = prem
+            total_sh = shares_by_sym.get(lot.ticker, 0.0)
+            if prem > 0 and total_sh > 0:
+                lot.collected = prem * (lot.shares / total_sh)
 
         open_dates = t["open_dates"]
         for p in pf.positions:
