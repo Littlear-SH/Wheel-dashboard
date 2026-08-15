@@ -11,7 +11,7 @@ the view model the dashboard renders.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -119,6 +119,15 @@ class Settings:
     # Δ 之上视为"实质已接货"——深度实值,回到价上方的可能性已很小。
     assignment_deep_delta: float = float(
         os.getenv("WHEELDECK_ASSIGNMENT_DEEP_DELTA", "0.70") or 0.70)
+
+    # Manual sector overrides for names Yahoo misclassifies or can't find,
+    # e.g. WHEELDECK_SECTOR_OVERRIDES=SKHY:半导体,DRAM:半导体
+    sector_overrides: dict = field(default_factory=lambda: {
+        k.strip().upper(): v.strip()
+        for k, v in (pair.split(":", 1)
+                     for pair in os.getenv("WHEELDECK_SECTOR_OVERRIDES", "").split(",")
+                     if ":" in pair)
+    })
 
     intraday_principal: float = float(os.getenv("WHEELDECK_INTRADAY_PRINCIPAL", "0") or 0)
     sweep_ratio: float = float(os.getenv("WHEELDECK_SWEEP_RATIO", "0.5") or 0.5)

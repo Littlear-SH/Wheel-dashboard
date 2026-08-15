@@ -110,6 +110,34 @@ def _hist_vol(t, window: int = 21):
     return hv if hv > 0 else None
 
 
+# GICS sector names → Chinese; ETFs/cash-equivalents get a builtin category
+# since Yahoo has no sector for them.
+_SECTOR_ZH = {
+    "Technology": "科技", "Communication Services": "通信",
+    "Consumer Cyclical": "可选消费", "Consumer Defensive": "必需消费",
+    "Energy": "能源", "Financial Services": "金融", "Healthcare": "医疗",
+    "Industrials": "工业", "Basic Materials": "原材料",
+    "Real Estate": "房地产", "Utilities": "公用事业",
+}
+_ETF_SECTOR = {
+    "SPY": "指数 ETF", "QQQ": "指数 ETF", "IWM": "指数 ETF", "DIA": "指数 ETF",
+    "SCHD": "红利 ETF", "GLD": "贵金属", "SLV": "贵金属", "GDX": "贵金属",
+    "URA": "铀/核能", "SOXL": "半导体 ETF", "BOXX": "现金等价",
+}
+
+
+def _sector_from_yahoo(t, sym: str) -> str:
+    """One symbol's sector label (Chinese), '' when unknown. Sectors never
+    change, so callers cache this across daily runs and skip the fetch."""
+    if sym in _ETF_SECTOR:
+        return _ETF_SECTOR[sym]
+    try:
+        raw = (t.info or {}).get("sector") or ""
+    except Exception:  # noqa: BLE001 — info is flaky for small names
+        return ""
+    return _SECTOR_ZH.get(raw, raw)
+
+
 def _events_from_yahoo(t, today: dt.date) -> dict:
     """Next earnings / ex-dividend dates for one ticker, {} when unavailable.
 
@@ -156,12 +184,14 @@ def _as_date(x) -> dt.date | None:
         return None
 
 
-def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
+def _from_yahoo(underlyings: dict[str, dt.date],
+                known_sectors: dict[str, str] | None = None) -> dict[str, dict]:
     try:
         import yfinance as yf
     except ImportError:
         raise SystemExit("Yahoo mode needs yfinance:  pip install yfinance")
 
+    known_sectors = known_sectors or {}
     result: dict[str, dict] = {}
     for sym, target in underlyings.items():
         try:
@@ -200,6 +230,9 @@ def _from_yahoo(underlyings: dict[str, dt.date]) -> dict[str, dict]:
             ev = _events_from_yahoo(t, today)
             if ev:
                 result[sym].update(ev)
+            sector = known_sectors.get(sym) or _sector_from_yahoo(t, sym)
+            if sector:
+                result[sym]["sector"] = sector
             evs = " · ".join(f"{k} {v}" for k, v in (ev or {}).items() if k != "dividend")
             print(f"  {sym}: spot {spot:.2f} · vol {iv:.1%} ({src})"
                   + (f" · {evs}" if evs else ""))
@@ -220,8 +253,16 @@ def main() -> None:
     if args.yahoo:
         snap = json.loads(Path(args.snapshot).read_text())
         unders = _underlyings(snap)
+        # sectors never change — carry them over from the previous market file
+        # so each name's t.info is fetched at most once, ever.
+        known_sectors: dict[str, str] = {}
+        try:
+            prev = json.loads(Path(args.out).read_text()).get("underlyings", {})
+            known_sectors = {s: v["sector"] for s, v in prev.items() if v.get("sector")}
+        except (OSError, json.JSONDecodeError):
+            pass
         print(f"fetching spot+IV for {len(unders)} underlyings from Yahoo…")
-        clean = _from_yahoo(unders)
+        clean = _from_yahoo(unders, known_sectors)
     elif args.raw:
         data = json.loads(Path(args.raw).read_text())
         underlyings = data.get("underlyings", data)

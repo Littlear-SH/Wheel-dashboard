@@ -855,7 +855,53 @@ def _distributions(pf: Portfolio) -> list[dict[str, Any]]:
     if bars:
         dists.append({"title": "持仓分布 · 正股 + LEAP + 现金", "bars": bars})
 
+    # 3) 板块资金分布 — worst-case capital per underlying (put principal +
+    #    shares + LEAP, same口径 as WCEA) grouped by sector, so hidden sector
+    #    concentration (e.g. semis via 5 different tickers) becomes visible.
+    sec = _sector_capital(pf)
+    bars = _top_bars(list(sec.items()))
+    if bars:
+        dists.append({"title": "板块资金分布 · 最坏情况占用", "bars": bars})
+
     return dists
+
+
+def _sector_of(pf: Portfolio, sym: str) -> str:
+    """Resolve a symbol's sector: manual override > market-file sector > 未分类."""
+    ov = settings.sector_overrides.get(sym.upper())
+    if ov:
+        return ov
+    md = pf.market.get(sym) or {}
+    return md.get("sector") or "未分类"
+
+
+def _sector_capital(pf: Portfolio) -> dict[str, float]:
+    """Worst-case capital per SECTOR (put principal + shares + LEAP MV)."""
+    out: dict[str, float] = {}
+    for sym, cap in _underlying_capital(pf).items():
+        s = _sector_of(pf, sym)
+        out[s] = out.get(s, 0.0) + cap
+    return out
+
+
+def _sector_concentration(pf: Portfolio) -> dict[str, Any]:
+    """板块集中度 — largest sector's share of worst-case exposure."""
+    sec = {s: v for s, v in _sector_capital(pf).items() if s != "未分类"}
+    total = sum(_sector_capital(pf).values())
+    if not sec or total <= 0:
+        return {"label": "板块集中度", "value": "—", "status": "待接入板块数据",
+                "color": MUTE, "target": "最大板块 ÷ 总敞口 · ≤35% 分散"}
+    top, top_v = max(sec.items(), key=lambda kv: kv[1])
+    pct = top_v / total * 100
+    if pct <= 35:
+        status, color = "分散", GREEN
+    elif pct <= 50:
+        status, color = "偏集中", GOLD
+    else:
+        status, color = "过度集中", RED
+    return {"label": "板块集中度", "value": f"{top} {pct:.0f}%",
+            "target": "最大板块占最坏情况总敞口 · ≤35% 分散 · >50% 警报",
+            "status": status, "color": color}
 
 
 def build_dashboard(pf: Portfolio) -> dict[str, Any]:
@@ -923,12 +969,21 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
     wheel_pct = wheel_collat / nlv * 100
     leap_pct = leap_mv / nlv * 100
     cover_pct = round(covered_n / total_leaps * 100) if total_leaps else 0
+    stock_mv = sum(h.shares * h.last for h in pf.lots)
+    stock_pct = stock_mv / nlv * 100
+    stock_unreal = sum((h.last - h.orig_cost) * h.shares for h in pf.lots)
+    stock_rent = sum(h.collected for h in pf.lots)
     strat_alloc = [
         {"name": "Wheel · 现金担保", "sub": f"{wheel_n} 合约 · 短 PUT / 备兑 CALL",
          "mainLabel": "全额担保(接货本金)", "main": _fmt_usd(wheel_collat),
          "foot": f"未实现权利金 {_signed(sum((p.entry - p.mark) for p in pf.positions if p.strategy == 'Wheel'))}",
          "color": BLUE, "pct": f"占净值 {wheel_pct:.0f}%", "pctW": f"{min(wheel_pct, 100):.0f}%",
          "coverLabel": "", "coverW": "0%", "coverColor": BLUE},
+        {"name": "正股持仓", "sub": f"{len(pf.lots)} 个标的 · 接货所得 / 底仓",
+         "mainLabel": "市值", "main": _fmt_usd(stock_mv),
+         "foot": f"浮盈 {_signed(stock_unreal)} · 收租已降本 {_fmt_usd(stock_rent)}",
+         "color": GOLD, "pct": f"占净值 {stock_pct:.0f}%", "pctW": f"{min(stock_pct, 100):.0f}%",
+         "coverLabel": "", "coverW": "0%", "coverColor": GOLD},
         {"name": "LEAP 多头(含 PMCC)", "sub": f"{total_leaps} 张 LEAP · 长期看涨底仓",
          "mainLabel": "市值", "main": _fmt_usd(leap_mv),
          "foot": f"LEAP 浮盈 {_signed(sum(l.now - l.cost for l in pf.leaps))}",
@@ -1015,7 +1070,8 @@ def build_dashboard(pf: Portfolio) -> dict[str, Any]:
         "kpis": kpis,
         "stratAlloc": strat_alloc,
         "greeks": greeks,
-        "health": [_wcea(pf), _assignment_risk(pf), _cash_coverage(pf), _concentration(pf)]
+        "health": [_wcea(pf), _assignment_risk(pf), _cash_coverage(pf), _concentration(pf),
+                   _sector_concentration(pf)]
                   + _health(b, net_theta),
         "positions": positions,
         "posCount": len(positions),
